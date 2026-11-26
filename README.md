@@ -20,9 +20,14 @@ Trong bài toán **Composed Image Retrieval (CIR)**, truy vấn đầu vào gồ
 ## 2. Cấu trúc thư mục Repository
 
 ```text
-cir_pinpoint/
+CS419_cir_pinpoint/
 ├── README.md                        # Tài liệu tổng quan dự án (file này)
-├── Mahadev_PinPoint_..._paper.pdf   # Bài báo gốc PinPoint (CVPR 2026)
+├── .gitignore                       # Lọc file cache, FAISS binary, ảnh tải về & dữ liệu runtime
+├── .gitattributes
+│
+├── references/                      # Tài liệu tham khảo & đề bài môn học
+│   ├── CS419-Project-Description.pdf
+│   └── Mahadev_PinPoint_..._paper.pdf   # Bài báo gốc PinPoint (CVPR 2026)
 │
 ├── stage-1-MMRet-large/             # Pipeline Stage 1 (MMRet-large + FAISS) tối ưu cho Colab T4 + Drive
 │   ├── config.py                    # Hằng số cấu hình (batch_size=128, num_workers=2, Drive paths)
@@ -32,21 +37,20 @@ cir_pinpoint/
 │   ├── pipeline.py                  # Điều phối trọn gói cuốn chiếu từng shard (chống mất dữ liệu khi Colab reset)
 │   ├── run_eval_stage1.py           # Batch inference 7,635 queries & tính mAP@K, Recall@K (K=1,5,10,25,50)
 │   ├── query_local.py               # CLI truy xuất lẻ từ gallery.faiss
-│   └── eval_results/eval_stage1/    # Kết quả đánh giá thực nghiệm toàn tập PinPoint
-│
-├── two-stages/                      # Code gốc kết hợp Stage 1 (MMRet-large) + Stage 2 (Qwen2-VL-2B-Instruct)
-│   ├── pipeline.py                  # Pipeline 2 giai đoạn (tổng ~2.64B tham số <= 4B budget)
-│   ├── indexer.py                   # Stage 1 FAISS IndexFlatIP
-│   ├── reranker.py                  # Stage 2 Point-wise Yes/No Logit Reranker (Qwen2-VL-2B)
-│   ├── eval_pinpoint.py             # Đánh giá trên tập con phân tầng (stratified subset)
-│   └── smoke_test.py                # Kiểm thử nhanh toàn luồng
+│   ├── requirements.txt             # Thư viện Python cho Stage 1
+│   ├── README.md                    # Hướng dẫn chi tiết Stage 1
+│   └── eval_results/eval_stage1/    # Kết quả đánh giá thực nghiệm toàn tập PinPoint (7,635 queries)
 │
 └── web-ui/                          # Giao diện Web phân tích trực quan & so sánh đa mô hình
     ├── app.py                       # FastAPI server (API tổng quan, lọc query, quản lý & upload mô hình)
     ├── data_loader.py               # Bộ nạp đa mô hình, chấm điểm tự động & đối chiếu Ground Truth
-    ├── data/                        # Chứa pinpoint_licensed.parquet, metrics.csv & các mô hình thêm vào
+    ├── README.md                    # Hướng dẫn chi tiết Web UI
     └── static/                      # Giao diện Sáng/Tối (Plus Jakarta Sans + Fira Code, Tailwind, Chart.js)
+        ├── index.html
+        └── app.js
 ```
+
+*(Ghi chú: Thư mục `web-ui/data/` chứa `pinpoint_licensed.parquet`, `metrics.csv` và các mô hình upload thêm sẽ được tự động tạo/tải về trong lần chạy đầu tiên và được bỏ qua trong `.gitignore`).*
 
 ---
 
@@ -70,8 +74,9 @@ cir_pinpoint/
 
 ### A. Mở Giao diện Web Phân tích & So sánh Mô hình (Trên máy cá nhân)
 Không cần GPU hay tải 109k ảnh về máy (ảnh được tải trực tiếp từ Pinterest CDN):
-```powershell
-cd "D:\MAIN QUEST 04 - Information Retrieval\cir_pinpoint\web-ui"
+```bash
+cd web-ui
+pip install fastapi uvicorn pandas pyarrow requests
 python app.py
 ```
 Mở trình duyệt tại **http://127.0.0.1:8000**.
@@ -94,7 +99,7 @@ python run_eval_stage1.py
 
 Bạn có thể đưa kết quả của bất kỳ mô hình nào (ví dụ: `Stage 2 Qwen2-VL Reranker`, `MagicLens`, `SigLIP2`...) vào Web UI theo 1 trong 2 cách:
 1. **Upload trực tiếp trên Web UI:** Vào mục **`Mô hình & Hướng dẫn`** → kéo thả file `.json`.
-2. **Đặt file vào thư mục:** Copy file `<ten_model>.json` vào `cir_pinpoint/web-ui/data/models/` rồi bấm `Làm mới danh sách` trên Web UI.
+2. **Đặt file vào thư mục:** Copy file `<ten_model>.json` vào `web-ui/data/models/` rồi bấm `Quét lại thư mục` trên Web UI.
 
 **Chuẩn định dạng file `.json` (tương thích 100% với `evaluate.py` của PinPoint):**
 ```json
