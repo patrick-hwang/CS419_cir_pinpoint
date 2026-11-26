@@ -1,0 +1,77 @@
+# ==========================================
+# Python & Virtual Environments
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ==========================================
+# Jupyter / Colab / Logs / Temp
+# ==========================================
+.ipynb_checkpoints/
+*.log
+*.tmp
+
+# ==========================================
+# OS & IDE / Editor Files
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ==========================================
+# Secrets & Credentials
+# ==========================================
+.env
+.env.*
+*.pem
+*.key
+*credentials*.json
+
+# ==========================================
+# ML Weights, FAISS Indexes & Shard Caches
+# ==========================================
+*.faiss
+*.faiss.tmp
+*.npy
+*.npz
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+*.tar.gz
+*.zip
+cache/
+shards/
+faiss_cache/
+
+# ==========================================
+# Downloaded Datasets & Local Image Caches
+# ==========================================
+stage-1-MMRet-large/data/
+pinpoint-dataset/
+pinpoint_images/
+query_images/
+
+# Web UI auto-downloaded metadata & user-uploaded custom models
+# (pinpoint_licensed.parquet and metrics.csv auto-download on first run)
+web-ui/data/
+
+# Optional: uncomment below if you do not want to commit the 13.3 MB raw top-50 JSON
+# (keeping per_query_eval.parquet & metrics_summary.* allows web-ui to work right after git clone)
+# stage-1-MMRet-large/eval_results/**/mmret_large_stage1_top50.json
