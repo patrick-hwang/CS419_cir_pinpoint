@@ -130,6 +130,9 @@
       <!-- 4 Focused Hero KPI Cards -->
       <div id="kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
 
+      <!-- Stage 2 Reranking Impact & 4B Efficiency Banner (auto-shown when Stage 2 active) -->
+      <div id="stage2-impact-banner" class="hidden bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-emerald-50/70 dark:from-slate-900 dark:via-indigo-950/40 dark:to-emerald-950/30 border border-blue-200/80 dark:border-indigo-800/70 rounded-2xl p-5 shadow-sm space-y-3"></div>
+
       <!-- Single Focused Interactive Chart Card -->
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -204,7 +207,71 @@
             <tbody id="category-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
           </table>
         </div>
+      <!-- Full GitHub Leaderboard & <= 4B Parameter Compliance -->
+      <details open class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+        <summary class="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors duration-200">
+          <div>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">Bảng xếp hạng đối chiếu đầy đủ với GitHub Baselines (metrics.csv) &amp; Ngưỡng ≤ 4B</span>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Đối chiếu trực tiếp các mô hình của nhóm với toàn bộ 11 mốc chuẩn Pinterest theo ngân sách tham số</p>
+          </div>
+          <svg class="w-5 h-5 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="px-5 pb-5 pt-2 overflow-x-auto border-t border-slate-100 dark:border-slate-800">
+          <table class="w-full text-xs text-left border-collapse num">
+            <thead class="text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+              <tr>
+                <th class="py-2.5 pr-3">Mô hình</th>
+                <th class="py-2.5 px-2">Ngân sách</th>
+                <th class="py-2.5 px-2 text-right">mAP@1</th>
+                <th class="py-2.5 px-2 text-right">mAP@5</th>
+                <th class="py-2.5 px-2 text-right font-bold text-blue-600 dark:text-indigo-400">mAP@10</th>
+                <th class="py-2.5 px-2 text-right">mAP@50</th>
+                <th class="py-2.5 px-2 text-right">R@10</th>
+                <th class="py-2.5 px-2 text-right">R@50</th>
+                <th class="py-2.5 px-2 text-right text-rose-600 dark:text-rose-400">NegR@10 ↓</th>
+                <th class="py-2.5 px-2 text-right">ΔmAP@10 ↓</th>
+                <th class="py-2.5 px-2 text-right">Ling. Sens ↓</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
       </details>
+
+      <!-- Subgroup Depth of Analysis (23 Domains, Question vs Imperative, Length, Skin Tone) -->
+      <details class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+        <summary class="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors duration-200">
+          <div>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">Phân tích sâu theo nhóm dữ liệu (23 Ngành hàng · Dạng câu lệnh · Sắc độ da)</span>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Phục vụ mục Depth of Analysis trong báo cáo CS419 — theo dõi điểm mạnh &amp; điểm yếu theo từng phân khúc</p>
+          </div>
+          <svg class="w-5 h-5 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="px-5 pb-5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4">
+          <div class="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+            <button id="subgrp-btn-domain" onclick="setSubgroupMode('domain')" class="cursor-pointer px-3 py-1 rounded-lg font-semibold">23 Ngành hàng (l1_interest)</button>
+            <button id="subgrp-btn-speech" onclick="setSubgroupMode('speech')" class="cursor-pointer px-3 py-1 rounded-lg font-semibold">Câu hỏi vs Mệnh lệnh</button>
+            <button id="subgrp-btn-length" onclick="setSubgroupMode('length')" class="cursor-pointer px-3 py-1 rounded-lg font-semibold">Độ dài câu lệnh</button>
+            <button id="subgrp-btn-skin_tone" onclick="setSubgroupMode('skin_tone')" class="cursor-pointer px-3 py-1 rounded-lg font-semibold">Monk Skin Tone</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse num">
+              <thead class="text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th class="py-2 pr-3">Phân khúc</th>
+                  <th class="py-2 px-2 text-right">Số câu</th>
+                  <th class="py-2 px-2 text-right font-bold text-blue-600 dark:text-indigo-400">mAP@10</th>
+                  <th class="py-2 px-2 text-right text-cyan-600 dark:text-cyan-400">Recall@10</th>
+                  <th class="py-2 px-2 text-right text-rose-600 dark:text-rose-400">NegRecall@10</th>
+                  <th class="py-2 pl-4 w-44">Trực quan mAP@10</th>
+                </tr>
+              </thead>
+              <tbody id="subgroup-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
     </section>
 
     <!-- ==================== VIEW 2: EXPLORER & INSPECTOR ==================== -->

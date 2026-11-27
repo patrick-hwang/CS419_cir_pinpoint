@@ -17,6 +17,23 @@ PINPOINT_RAW_BASE = "https://raw.githubusercontent.com/pinterest/pinpoint-datase
 PINPOINT_CDN_TEMPLATE = "https://i.pinimg.com/736x/{s0}/{s1}/{s2}/{sig}.jpg"
 EVAL_KS: tuple[int, ...] = (1, 5, 10, 25, 50)
 BUILTIN_MODEL_ID = "mmret_large_stage1"
+BUILTIN_STAGE2_PURE_ID = "stage2_pure_rerank"
+BUILTIN_STAGE2_FUSED_ID = "stage2_calibrated_fusion"
+
+# Official GitHub baseline metadata for CS419 <= 4B parameter compliance labeling
+GITHUB_MODEL_META: dict[str, dict[str, str]] = {
+    "gpt5_text_premerge_reranked_standardized": {"label": "GPT-5 Premerge + Qwen2.5-VL-7B", "params": "Proprietary + 7B", "tier": "api"},
+    "gpt5_text_premerge_standardized": {"label": "GPT-5 Text Premerge", "params": "Proprietary API", "tier": "api"},
+    "gpt5_text_postmerge_standardized": {"label": "GPT-5 Text Postmerge", "params": "Proprietary API", "tier": "api"},
+    "bge_vl_mllm_s1_retrieval_results_licensed_reranked": {"label": "BGE-VL-MLLM-S1 + Qwen2.5-VL-7B", "params": "~15B (8B+7B)", "tier": "over4b"},
+    "bge_vl_mllm_s1_retrieval_results_licensed": {"label": "BGE-VL-MLLM-S1", "params": "~8.0B", "tier": "over4b"},
+    "bge_vl_mllm_s2_retrieval_results_licensed": {"label": "BGE-VL-MLLM-S2", "params": "~8.0B", "tier": "over4b"},
+    "bge_vl_clip_large_retrieval_results_licensed": {"label": "BGE-VL-CLIP-Large (MMRet-L)", "params": "0.43B", "tier": "sub4b"},
+    "metaclip2_retrieval_results_combined": {"label": "MetaCLIP 2 (Combined)", "params": "~0.9B", "tier": "sub4b"},
+    "metaclip2_slerp_retrieval_results_licensed": {"label": "MetaCLIP 2 (SLERP)", "params": "~0.9B", "tier": "sub4b"},
+    "metaclip2_retrieval_results_text_only": {"label": "MetaCLIP 2 (Text Only)", "params": "~0.9B", "tier": "sub4b"},
+    "metaclip2_retrieval_results_image_only": {"label": "MetaCLIP 2 (Image Only)", "params": "~0.9B", "tier": "sub4b"},
+}
 
 
 def signature_to_url(sig: str) -> str:
@@ -128,6 +145,26 @@ def discover_builtin_eval_dir(explicit_dir: Path | None = None) -> Path | None:
     return None
 
 
+def discover_builtin_stage2_dirs() -> list[tuple[str, str, Path]]:
+    """Auto-discover Stage 2 Pure & Calibrated Fusion evaluation folders if present."""
+    cir_root = Path(__file__).resolve().parent.parent
+    s2_base = cir_root / "stage-2-reranker" / "eval_results"
+    found: list[tuple[str, str, Path]] = []
+    specs = [
+        (BUILTIN_STAGE2_FUSED_ID, "Stage 2 — Qwen3-VL-2B + MMRet Fusion (2.56B)", s2_base / "stage2_calibrated_fusion"),
+        (BUILTIN_STAGE2_PURE_ID, "Stage 2 — Qwen3-VL-2B Pure Rerank (2.56B)", s2_base / "stage2_pure_rerank"),
+    ]
+    for mid, default_name, folder in specs:
+        if (folder / "per_query_eval.parquet").exists() and (folder / "metrics_summary.json").exists():
+            try:
+                sm = json.loads((folder / "metrics_summary.json").read_text(encoding="utf-8"))
+                dname = str(sm.get("model_id") or default_name)
+            except Exception:
+                dname = default_name
+            found.append((mid, dname, folder))
+    return found
+
+
 class ModelRunData:
     """Holds evaluated per-query records and aggregated summary for a single model."""
 
@@ -188,6 +225,10 @@ class PinPointStore:
                 "is_single": bool(row["is_single"]),
                 "query_category": cat,
                 "query_type": qtype,
+                "l1_interest": str(row.get("l1_interest") or "Unknown"),
+                "skin_tone_bucket": str(row.get("skin_tone_bucket") or "N/A"),
+                "is_question": bool(row.get("is_question", False)),
+                "length_category": str(row.get("length_category") or "Unknown"),
                 "positives": pos,
                 "negatives": neg,
                 "num_positives": len(pos),
@@ -219,9 +260,19 @@ class PinPointStore:
             if hasattr(ret_scores_raw, "tolist"):
                 ret_scores_raw = ret_scores_raw.tolist()
             ret_scores = [float(x) for x in ret_scores_raw] if ret_scores_raw is not None else []
+            s1_raw = row.get("stage1_scores", [])
+            if hasattr(s1_raw, "tolist"):
+                s1_raw = s1_raw.tolist()
+            s1_scores = [float(x) for x in s1_raw] if s1_raw is not None else []
+            s2_raw = row.get("stage2_probs", [])
+            if hasattr(s2_raw, "tolist"):
+                s2_raw = s2_raw.tolist()
+            s2_probs = [float(x) for x in s2_raw] if s2_raw is not None else []
             by_qid[qid] = {
                 "retrieved_items": ret_items,
                 "retrieved_scores": ret_scores,
+                "stage1_scores": s1_scores,
+                "stage2_probs": s2_probs,
                 "ap@1": float(row["ap@1"]),
                 "ap@5": float(row["ap@5"]),
                 "ap@10": float(row["ap@10"]),
@@ -360,10 +411,19 @@ class PinPointStore:
         """Load the built-in Stage 1 model plus any cached or dropped JSON models in data/models/."""
         loaded: dict[str, ModelRunData] = {}
 
+        # Load Stage 2 built-in results first if present so Fusion is default active
+        for s2_id, s2_name, s2_dir in discover_builtin_stage2_dirs():
+            loaded[s2_id] = self._load_model_from_cache_dir(
+                model_id=s2_id,
+                display_name=s2_name,
+                builtin=True,
+                folder=s2_dir,
+            )
+
         if self.builtin_eval_dir is not None:
             loaded[BUILTIN_MODEL_ID] = self._load_model_from_cache_dir(
                 model_id=BUILTIN_MODEL_ID,
-                display_name="MMRet-Large Stage 1 (Ours)",
+                display_name="MMRet-Large Stage 1 (0.43B, Ours)",
                 builtin=True,
                 folder=self.builtin_eval_dir,
             )
@@ -451,6 +511,10 @@ class PinPointStore:
     def _resolve_model(self, model_id: str | None) -> ModelRunData:
         if model_id and model_id in self.models:
             return self.models[model_id]
+        if BUILTIN_STAGE2_FUSED_ID in self.models:
+            return self.models[BUILTIN_STAGE2_FUSED_ID]
+        if BUILTIN_STAGE2_PURE_ID in self.models:
+            return self.models[BUILTIN_STAGE2_PURE_ID]
         if BUILTIN_MODEL_ID in self.models:
             return self.models[BUILTIN_MODEL_ID]
         if self.models:
@@ -459,16 +523,24 @@ class PinPointStore:
 
     def _format_model_info(self, m: ModelRunData) -> dict[str, Any]:
         all_split = next((s for s in m.summary.get("splits", []) if s["split"] == "ALL"), {})
+        diag = m.summary.get("diagnostics", {})
+        param_audit = diag.get("param_audit", {}) if isinstance(diag, dict) else {}
         return {
             "model_id": m.model_id,
             "display_name": m.display_name,
             "builtin": m.builtin,
             "total_queries": m.summary.get("total_queries", 7635),
             "matched_queries": m.summary.get("matched_queries", m.summary.get("total_queries", 7635)),
+            "mAP@1": all_split.get("mAP@1", 0.0),
+            "mAP@5": all_split.get("mAP@5", 0.0),
             "mAP@10": all_split.get("mAP@10", 0.0),
+            "mAP@50": all_split.get("mAP@50", 0.0),
             "Recall@10": all_split.get("Recall@10", 0.0),
             "Recall@50": all_split.get("Recall@50", 0.0),
             "NegRecall@10": all_split.get("NegRecall@10", 0.0),
+            "delta_mAP@10_noNeg": all_split.get("delta_mAP@10_noNeg", 0.0),
+            "ling_sens_range": all_split.get("ling_sens_range", 0.0),
+            "params_billions": param_audit.get("combined_billions", 0.43 if m.model_id == BUILTIN_MODEL_ID else None),
             "splits": m.summary.get("splits", []),
         }
 
@@ -486,9 +558,57 @@ class PinPointStore:
             }
         return sample
 
+    def _compute_subgroups(self, model: ModelRunData) -> dict[str, list[dict[str, Any]]]:
+        """Compute subgroup mAP@10 / Recall@10 / NegRecall@10 across PinPoint metadata fields."""
+        buckets: dict[str, dict[str, list[tuple[float, float, float]]]] = {
+            "domain": {},
+            "speech": {},
+            "length": {},
+            "skin_tone": {},
+        }
+        for g in self.gt_meta_list:
+            m = model.by_qid.get(g["query_id"])
+            if m is None:
+                continue
+            vals = (m["ap@10"], m["recall@10"], m["neg_recall@10"])
+            buckets["domain"].setdefault(g["l1_interest"], []).append(vals)
+            speech_lbl = "Câu hỏi (Question)" if g["is_question"] else "Câu mệnh lệnh (Imperative)"
+            buckets["speech"].setdefault(speech_lbl, []).append(vals)
+            buckets["length"].setdefault(g["length_category"], []).append(vals)
+            st = g["skin_tone_bucket"]
+            if st and st not in ("None", "nan", "N/A"):
+                buckets["skin_tone"].setdefault(st, []).append(vals)
+
+        out: dict[str, list[dict[str, Any]]] = {}
+        for key, grp_map in buckets.items():
+            rows = []
+            for name, vlist in grp_map.items():
+                arr = np.asarray(vlist, dtype=np.float64)
+                rows.append(
+                    {
+                        "name": name,
+                        "count": int(len(vlist)),
+                        "mAP@10": float(arr[:, 0].mean()),
+                        "Recall@10": float(arr[:, 1].mean()),
+                        "NegRecall@10": float(arr[:, 2].mean()),
+                    }
+                )
+            rows.sort(key=lambda r: r["count"], reverse=True)
+            out[key] = rows
+        return out
+
     def get_overview(self, model_id: str | None = None, compare_id: str | None = None) -> dict[str, Any]:
         primary = self._resolve_model(model_id)
-        compare = self.models.get(compare_id) if compare_id and compare_id != primary.model_id else None
+        if compare_id is None and primary.model_id != BUILTIN_MODEL_ID and BUILTIN_MODEL_ID in self.models:
+            compare = self.models[BUILTIN_MODEL_ID]
+        else:
+            compare = self.models.get(compare_id) if compare_id and compare_id != primary.model_id else None
+
+        enriched_gh = []
+        for row in self.gh_baselines:
+            meta = GITHUB_MODEL_META.get(row["model"], {"label": row["model"], "params": "—", "tier": "unknown"})
+            enriched_gh.append({**row, "display_label": meta["label"], "params_label": meta["params"], "budget_tier": meta["tier"]})
+
         return {
             "active_model": self._format_model_info(primary),
             "summary": primary.summary,
@@ -496,7 +616,8 @@ class PinPointStore:
             "compare_summary": compare.summary if compare else None,
             "models": self.list_models(),
             "categories": self.categories,
-            "github_baselines": self.gh_baselines,
+            "github_baselines": enriched_gh,
+            "subgroups": self._compute_subgroups(primary),
         }
 
     def list_queries(
@@ -608,9 +729,13 @@ class PinPointStore:
         out = []
         ret_items = m_q["retrieved_items"]
         ret_scores = m_q["retrieved_scores"]
+        s1_scores = m_q.get("stage1_scores", [])
+        s2_probs = m_q.get("stage2_probs", [])
         for idx, sig in enumerate(ret_items):
             rank = idx + 1
             score = ret_scores[idx] if idx < len(ret_scores) else None
+            s1_sc = s1_scores[idx] if idx < len(s1_scores) else None
+            s2_pr = s2_probs[idx] if idx < len(s2_probs) else None
             label = "positive" if sig in pos_set else ("negative" if sig in neg_set else "unjudged")
             prev_rank = other_rank_map.get(sig) if other_rank_map is not None else None
             rank_delta = (prev_rank - rank) if prev_rank is not None else None
@@ -620,6 +745,8 @@ class PinPointStore:
                     "signature": sig,
                     "url": signature_to_url(sig),
                     "score": score,
+                    "stage1_score": s1_sc,
+                    "stage2_prob": s2_pr,
                     "label": label,
                     "other_rank": prev_rank,
                     "rank_delta": rank_delta,

@@ -1,0 +1,15 @@
+# Core runtime (Colab L4 CUDA 12.x + CPU Phase 1)
+torch>=2.4.0
+transformers>=4.51.0
+accelerate>=1.0.0
+qwen-vl-utils>=0.0.10
+Pillow>=10.0.0
+numpy>=1.26.0
+pandas>=2.2.0
+pyarrow>=16.0.0
+requests>=2.31.0
+tqdm>=4.66.0
+datasets>=2.20.0
+
+# Optional high-throughput backend (install on L4 GPU runtime for vLLM prefix caching)
+# pip install vllm>=0.8.5

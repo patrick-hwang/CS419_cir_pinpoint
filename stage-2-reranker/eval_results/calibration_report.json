@@ -1,0 +1,205 @@
+{
+  "status": "calibrated",
+  "cirr_source": "royokong/cirr_val+cirr_imgs",
+  "num_queries": 100,
+  "stage1_cirr_metrics": {
+    "R@1": 0.74,
+    "R@3": 0.94,
+    "R@5": 0.98,
+    "MRR": 0.8429
+  },
+  "best_model_id": "Qwen/Qwen3-VL-Reranker-2B",
+  "best_model_mode": "reranker",
+  "best_alpha": 0.5,
+  "candidates": [
+    {
+      "model_id": "Qwen/Qwen3-VL-Reranker-2B",
+      "model_mode": "reranker",
+      "backend": "vllm_pooling",
+      "param_report": {
+        "stage1_params": 427616513,
+        "stage2_params": 2128000000,
+        "combined_params": 2555616513,
+        "combined_billions": 2.5556,
+        "budget_limit": 4000000000,
+        "headroom_params": 1444383487,
+        "within_4b_budget": true
+      },
+      "pure_metrics": {
+        "R@1": 0.66,
+        "R@3": 0.93,
+        "R@5": 0.99,
+        "MRR": 0.7978
+      },
+      "best_alpha": 0.5,
+      "best_fused_metrics": {
+        "alpha": 0.5,
+        "R@1": 0.74,
+        "R@3": 0.97,
+        "R@5": 1.0,
+        "MRR": 0.8482
+      },
+      "alpha_curve": [
+        {
+          "alpha": 0.5,
+          "R@1": 0.74,
+          "R@3": 0.97,
+          "R@5": 1.0,
+          "MRR": 0.8482
+        },
+        {
+          "alpha": 0.6,
+          "R@1": 0.7,
+          "R@3": 0.96,
+          "R@5": 1.0,
+          "MRR": 0.8273
+        },
+        {
+          "alpha": 0.7,
+          "R@1": 0.7,
+          "R@3": 0.96,
+          "R@5": 1.0,
+          "MRR": 0.8257
+        },
+        {
+          "alpha": 0.75,
+          "R@1": 0.69,
+          "R@3": 0.96,
+          "R@5": 1.0,
+          "MRR": 0.8207
+        },
+        {
+          "alpha": 0.8,
+          "R@1": 0.69,
+          "R@3": 0.96,
+          "R@5": 1.0,
+          "MRR": 0.8173
+        },
+        {
+          "alpha": 0.85,
+          "R@1": 0.69,
+          "R@3": 0.96,
+          "R@5": 0.99,
+          "MRR": 0.8153
+        },
+        {
+          "alpha": 0.9,
+          "R@1": 0.68,
+          "R@3": 0.95,
+          "R@5": 0.99,
+          "MRR": 0.8095
+        },
+        {
+          "alpha": 0.95,
+          "R@1": 0.66,
+          "R@3": 0.94,
+          "R@5": 0.99,
+          "MRR": 0.7987
+        },
+        {
+          "alpha": 1.0,
+          "R@1": 0.66,
+          "R@3": 0.93,
+          "R@5": 0.99,
+          "MRR": 0.7978
+        }
+      ],
+      "elapsed_sec": 180.03
+    },
+    {
+      "model_id": "Qwen/Qwen3-VL-2B-Instruct",
+      "model_mode": "instruct",
+      "backend": "vllm_generate",
+      "param_report": {
+        "stage1_params": 427616513,
+        "stage2_params": 2128000000,
+        "combined_params": 2555616513,
+        "combined_billions": 2.5556,
+        "budget_limit": 4000000000,
+        "headroom_params": 1444383487,
+        "within_4b_budget": true
+      },
+      "pure_metrics": {
+        "R@1": 0.64,
+        "R@3": 0.91,
+        "R@5": 0.99,
+        "MRR": 0.7721
+      },
+      "best_alpha": 0.5,
+      "best_fused_metrics": {
+        "alpha": 0.5,
+        "R@1": 0.71,
+        "R@3": 0.95,
+        "R@5": 0.99,
+        "MRR": 0.8283
+      },
+      "alpha_curve": [
+        {
+          "alpha": 0.5,
+          "R@1": 0.71,
+          "R@3": 0.95,
+          "R@5": 0.99,
+          "MRR": 0.8283
+        },
+        {
+          "alpha": 0.6,
+          "R@1": 0.68,
+          "R@3": 0.95,
+          "R@5": 0.99,
+          "MRR": 0.8114
+        },
+        {
+          "alpha": 0.7,
+          "R@1": 0.67,
+          "R@3": 0.95,
+          "R@5": 0.99,
+          "MRR": 0.8031
+        },
+        {
+          "alpha": 0.75,
+          "R@1": 0.66,
+          "R@3": 0.93,
+          "R@5": 0.99,
+          "MRR": 0.7948
+        },
+        {
+          "alpha": 0.8,
+          "R@1": 0.64,
+          "R@3": 0.93,
+          "R@5": 0.99,
+          "MRR": 0.7814
+        },
+        {
+          "alpha": 0.85,
+          "R@1": 0.64,
+          "R@3": 0.92,
+          "R@5": 0.99,
+          "MRR": 0.7773
+        },
+        {
+          "alpha": 0.9,
+          "R@1": 0.64,
+          "R@3": 0.91,
+          "R@5": 0.99,
+          "MRR": 0.7759
+        },
+        {
+          "alpha": 0.95,
+          "R@1": 0.65,
+          "R@3": 0.91,
+          "R@5": 0.99,
+          "MRR": 0.7809
+        },
+        {
+          "alpha": 1.0,
+          "R@1": 0.64,
+          "R@3": 0.91,
+          "R@5": 0.99,
+          "MRR": 0.7721
+        }
+      ],
+      "elapsed_sec": 261.48
+    }
+  ],
+  "total_elapsed_sec": 512.46
+}

@@ -5,6 +5,7 @@ let activeTab = "overview";
 let activeModelId = null;
 let compareModelId = "";
 let chartMode = "ks"; // "ks" | "baselines" | "categories"
+let subgroupMode = "domain";
 let mainChart = null;
 
 let currentPreset = "all";
@@ -98,6 +99,9 @@ async function refreshOverview() {
   const resp = await fetch(`/api/overview?${params.toString()}`);
   overviewData = await resp.json();
   activeModelId = overviewData.active_model.model_id;
+  if (overviewData.compare_model && !compareModelId) {
+    compareModelId = overviewData.compare_model.model_id;
+  }
 
   populateModelSelectors();
   renderOverview();
@@ -254,7 +258,165 @@ function renderOverview() {
     })
     .join("");
 
+  renderStage2ImpactBanner(summary);
+  renderLeaderboardTable();
+  setSubgroupMode(subgroupMode);
   setChartMode(chartMode);
+}
+
+function renderStage2ImpactBanner(summary) {
+  const banner = document.getElementById("stage2-impact-banner");
+  if (!banner) return;
+  const imp = summary.stage2_impact;
+  const diag = summary.diagnostics;
+  if (!imp && !diag) {
+    banner.classList.add("hidden");
+    return;
+  }
+  banner.classList.remove("hidden");
+  const paramAudit = diag && diag.param_audit ? diag.param_audit : null;
+  const paramsStr = paramAudit ? `${Number(paramAudit.combined_billions).toFixed(2)}B / 4.00B` : "≤ 4.00B";
+  const vramStr = diag && diag.peak_vram_mb ? `${(diag.peak_vram_mb / 1024).toFixed(2)} GB` : "—";
+  const latStr = diag && diag.avg_latency_ms_per_query ? `${Number(diag.avg_latency_ms_per_query).toFixed(0)} ms/query` : "—";
+
+  banner.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-600 text-white">Hợp lệ ≤ 4B (${paramsStr})</span>
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Chẩn đoán tác động Stage 1 → Stage 2 Reranking</h3>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-600 dark:text-slate-300 num">
+        <span>Peak VRAM: <strong>${vramStr}</strong></span>
+        <span>Latency: <strong>${latStr}</strong></span>
+        ${diag && diag.backend ? `<span>Backend: <strong>${escapeHtml(diag.backend)}</strong></span>` : ""}
+      </div>
+    </div>
+    ${
+      imp
+        ? `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs num">
+            <div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-slate-500 dark:text-slate-400">Cứu vào Top-10 (từ 1,356 cơ hội)</div>
+              <div class="text-lg font-bold font-mono text-blue-600 dark:text-indigo-400 mt-0.5">${imp.rescued_into_top10.toLocaleString()} / ${imp.stage1_opportunity_queries.toLocaleString()} <span class="text-xs">(${(imp.rescued_into_top10_rate * 100).toFixed(1)}%)</span></div>
+            </div>
+            <div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-slate-500 dark:text-slate-400">Đẩy thẳng lên Top-1</div>
+              <div class="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">${imp.rescued_into_top1.toLocaleString()} câu <span class="text-xs">(${(imp.rescued_into_top1_rate * 100).toFixed(1)}%)</span></div>
+            </div>
+            <div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-slate-500 dark:text-slate-400">Đẩy lùi Hard Negatives khỏi Top-10</div>
+              <div class="text-lg font-bold font-mono text-rose-600 dark:text-rose-400 mt-0.5">${imp.hard_neg_evicted_from_top10 >= 0 ? "-" : "+"}${Math.abs(imp.hard_neg_evicted_from_top10).toLocaleString()} bẫy <span class="text-xs">(${(imp.hard_neg_reduction_rate * 100).toFixed(1)}%)</span></div>
+            </div>
+            <div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-slate-500 dark:text-slate-400">Số câu Tăng vs Giảm mAP@10</div>
+              <div class="text-lg font-bold font-mono mt-0.5"><span class="text-emerald-600 dark:text-emerald-400">+${imp.improved_queries_ap10.toLocaleString()}</span> <span class="text-slate-400">/</span> <span class="text-rose-600 dark:text-rose-400">-${imp.regressed_queries_ap10.toLocaleString()}</span></div>
+            </div>
+          </div>`
+        : ""
+    }
+  `;
+}
+
+function renderLeaderboardTable() {
+  const tbody = document.getElementById("leaderboard-table-body");
+  if (!tbody || !overviewData) return;
+
+  const rows = [];
+  overviewData.models.forEach((m) => {
+    const pLbl = m.params_billions ? `${Number(m.params_billions).toFixed(2)}B` : "≤ 4B";
+    rows.push({
+      label: m.display_name,
+      params: pLbl,
+      tier: "ours",
+      map1: m["mAP@1"],
+      map5: m["mAP@5"],
+      map10: m["mAP@10"],
+      map50: m["mAP@50"],
+      r10: m["Recall@10"],
+      r50: m["Recall@50"],
+      negr10: m["NegRecall@10"],
+      delta: m["delta_mAP@10_noNeg"],
+      ling: m["ling_sens_range"],
+    });
+  });
+
+  (overviewData.github_baselines || []).forEach((g) => {
+    rows.push({
+      label: g.display_label || g.model,
+      params: g.params_label || "—",
+      tier: g.budget_tier || "unknown",
+      map1: g["mAP@1"],
+      map5: g["mAP@5"],
+      map10: g["mAP@10"],
+      map50: g["mAP@50"],
+      r10: g["recall@10"],
+      r50: g["recall@50"],
+      negr10: g["NegRecall@10"],
+      delta: g["delta_mAP@10_noNeg"],
+      ling: g["ling_sens_range"],
+    });
+  });
+
+  rows.sort((a, b) => (b.map10 || 0) - (a.map10 || 0));
+
+  const tierBadge = (t, p) => {
+    if (t === "ours") return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-600 text-white">Ours · ${p}</span>`;
+    if (t === "sub4b") return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">≤ 4B · ${p}</span>`;
+    if (t === "over4b") return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800">&gt; 4B · ${p}</span>`;
+    return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">API · ${p}</span>`;
+  };
+
+  tbody.innerHTML = rows
+    .map(
+      (r) => `
+      <tr class="${r.tier === "ours" ? "bg-blue-50/60 dark:bg-indigo-950/30 font-semibold" : "hover:bg-slate-50 dark:hover:bg-slate-800/40"}">
+        <td class="py-2 pr-3 text-slate-900 dark:text-white">${escapeHtml(r.label)}</td>
+        <td class="py-2 px-2 whitespace-nowrap">${tierBadge(r.tier, r.params)}</td>
+        <td class="py-2 px-2 text-right font-mono">${fmt(r.map1)}</td>
+        <td class="py-2 px-2 text-right font-mono">${fmt(r.map5)}</td>
+        <td class="py-2 px-2 text-right font-mono font-bold text-blue-600 dark:text-indigo-400">${fmt(r.map10)}</td>
+        <td class="py-2 px-2 text-right font-mono">${fmt(r.map50)}</td>
+        <td class="py-2 px-2 text-right font-mono">${fmt(r.r10)}</td>
+        <td class="py-2 px-2 text-right font-mono">${fmt(r.r50)}</td>
+        <td class="py-2 px-2 text-right font-mono text-rose-600 dark:text-rose-400">${fmt(r.negr10)}</td>
+        <td class="py-2 px-2 text-right font-mono">${fmt(r.delta)}</td>
+        <td class="py-2 px-2 text-right font-mono">${fmt(r.ling)}</td>
+      </tr>`
+    )
+    .join("");
+}
+
+function setSubgroupMode(mode) {
+  subgroupMode = mode;
+  ["domain", "speech", "length", "skin_tone"].forEach((m) => {
+    const btn = document.getElementById(`subgrp-btn-${m}`);
+    if (!btn) return;
+    btn.className =
+      m === mode
+        ? "cursor-pointer px-3 py-1 rounded-lg font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm"
+        : "cursor-pointer px-3 py-1 rounded-lg font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white";
+  });
+  const tbody = document.getElementById("subgroup-table-body");
+  if (!tbody || !overviewData || !overviewData.subgroups) return;
+  const rows = overviewData.subgroups[mode] || [];
+  const maxVal = Math.max(...rows.map((r) => r["mAP@10"]), 0.01);
+  tbody.innerHTML = rows
+    .map((r) => {
+      const w = Math.round((r["mAP@10"] / maxVal) * 100);
+      return `
+      <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+        <td class="py-2 pr-3 font-medium text-slate-800 dark:text-slate-200">${escapeHtml(r.name)}</td>
+        <td class="py-2 px-2 text-right text-slate-600 dark:text-slate-400">${r.count.toLocaleString()}</td>
+        <td class="py-2 px-2 text-right font-mono font-semibold text-blue-600 dark:text-indigo-400">${fmt(r["mAP@10"])}</td>
+        <td class="py-2 px-2 text-right font-mono text-cyan-600 dark:text-cyan-400">${fmt(r["Recall@10"])}</td>
+        <td class="py-2 px-2 text-right font-mono text-rose-600 dark:text-rose-400">${fmt(r["NegRecall@10"])}</td>
+        <td class="py-2 pl-4">
+          <div class="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+            <div class="bg-blue-600 dark:bg-indigo-500 h-2 rounded-full" style="width:${w}%"></div>
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join("");
 }
 
 function setChartMode(mode) {
@@ -574,6 +736,13 @@ function renderCandidateCard(item, showRankDelta = false) {
   }
 
   const scoreStr = item.score !== null && item.score !== undefined ? Number(item.score).toFixed(4) : "";
+  const hasDualScores = item.stage1_score !== null && item.stage1_score !== undefined && item.stage2_prob !== null && item.stage2_prob !== undefined;
+  const dualStrip = hasDualScores
+    ? `<div class="px-2.5 pb-1.5 flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400 num">
+         <span>S1:${Number(item.stage1_score).toFixed(2)}</span>
+         <span class="text-blue-600 dark:text-indigo-400 font-semibold">S2:${(Number(item.stage2_prob) * 100).toFixed(0)}%</span>
+       </div>`
+    : "";
   return `
   <div onclick="openLightbox('${item.url}', 'Hạng #${item.rank} · ${item.label.toUpperCase()} ${scoreStr ? "· score=" + scoreStr : ""} · ${item.signature}')"
        class="cursor-pointer group rounded-xl overflow-hidden border-2 ${borderCls} bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
@@ -586,6 +755,7 @@ function renderCandidateCard(item, showRankDelta = false) {
       <span class="font-mono num">${scoreStr || item.signature.slice(0, 8)}</span>
       ${deltaPill}
     </div>
+    ${dualStrip}
   </div>`;
 }
 
