@@ -29,7 +29,7 @@ CS419_cir_pinpoint/
 │   ├── CS419-Project-Description.pdf
 │   └── Mahadev_PinPoint_..._paper.pdf   # Bài báo gốc PinPoint (CVPR 2026)
 │
-├── stage-1-MMRet-large/             # Pipeline Stage 1 (MMRet-large + FAISS) tối ưu cho Colab T4 + Drive
+├── stage-1-MMRet-large/             # Pipeline Stage 1 (MMRet-large + FAISS, 0.43B params)
 │   ├── config.py                    # Hằng số cấu hình (batch_size=128, num_workers=2, Drive paths)
 │   ├── utils.py                     # Load MMRet-large qua CLIPModel chuẩn, xử lý ảnh & URL CDN
 │   ├── prepare_pinpoint.py          # Tải ảnh PinPoint đa luồng (48 threads) & kiểm tra toàn vẹn
@@ -39,18 +39,35 @@ CS419_cir_pinpoint/
 │   ├── query_local.py               # CLI truy xuất lẻ từ gallery.faiss
 │   ├── requirements.txt             # Thư viện Python cho Stage 1
 │   ├── README.md                    # Hướng dẫn chi tiết Stage 1
+│   ├── cache/                       # [gitignored] Chứa gallery.faiss (322 MB) & gallery_meta.json
 │   └── eval_results/eval_stage1/    # Kết quả đánh giá thực nghiệm toàn tập PinPoint (7,635 queries)
 │
-└── web-ui/                          # Giao diện Web phân tích trực quan & so sánh đa mô hình
+├── stage-2-reranker/                # Pipeline Stage 2 (Qwen3-VL-Reranker-2B, tổng 2.56B <= 4B)
+│   ├── config.py                    # Cấu hình 4B guardrail, pixel budget (336px), Drive/NVMe paths
+│   ├── prompt_builder.py            # Prompt Prefix KV-Cache + gắn nhãn tường minh <img1>/<img2>
+│   ├── pack_dataset_cpu.py          # Pha 1 (CPU): Tải & đóng gói 56,608 ảnh resize 336px
+│   ├── rerank_engine.py             # Engine chấm điểm vLLM pooling / HF bf16
+│   ├── calibrate_cirr_val.py        # Pha 2A: Đọ sức model & hiệu chuẩn alpha trên CIRR Val (0% leakage)
+│   ├── run_stage2_pinpoint.py       # Pha 2B: Rerank full 7,635 x 50 cặp có checkpoint & auto-unassign
+│   ├── fuse_and_export.py           # Hậu xử lý 0 CU: xuất bản Pure & Calibrated Fusion
+│   ├── colab_ssh_bootstrap.ipynb    # Notebook mở Colab SSH + Watchdog tự ngắt GPU
+│   ├── README.md                    # Hướng dẫn chi tiết Stage 2
+│   ├── cache/                       # [gitignored] Chứa stage2_images_336.tar (1.05 GB)
+│   └── eval_results/                # Kết quả Stage 2 Pure & Calibrated Fusion (7,635 queries)
+│
+├── docs/
+│   └── NEXT_DIRECTIONS.md           # Lộ trình 4 hướng tiếp theo (gồm WeMM-Embedding-2B), tính CUs & hướng dẫn Colab SSH
+│
+└── web-ui/                          # Giao diện Web phân tích trực quan, Leaderboard & so sánh đa mô hình
     ├── app.py                       # FastAPI server (API tổng quan, lọc query, quản lý & upload mô hình)
-    ├── data_loader.py               # Bộ nạp đa mô hình, chấm điểm tự động & đối chiếu Ground Truth
+    ├── data_loader.py               # Bộ nạp đa mô hình (tự nạp Stage 1 + Stage 2), Subgroups & GitHub Leaderboard
     ├── README.md                    # Hướng dẫn chi tiết Web UI
     └── static/                      # Giao diện Sáng/Tối (Plus Jakarta Sans + Fira Code, Tailwind, Chart.js)
         ├── index.html
         └── app.js
 ```
 
-*(Ghi chú: Thư mục `web-ui/data/` chứa `pinpoint_licensed.parquet`, `metrics.csv` và các mô hình upload thêm sẽ được tự động tạo/tải về trong lần chạy đầu tiên và được bỏ qua trong `.gitignore`).*
+*(Ghi chú: Các file nhị phân nặng như `stage-1-MMRet-large/cache/gallery.faiss` (322 MB), `gallery_meta.json`, `stage-2-reranker/cache/stage2_images_336.tar` (1.05 GB) và `web-ui/data/` được bỏ qua trong `.gitignore` để giữ repo nhẹ khi push lên GitHub. Nếu muốn tái sử dụng các file này trên Colab, hãy upload 3 file trong `cache/` lên Hugging Face Dataset repo hoặc Google Drive).*
 
 ---
 
@@ -67,6 +84,17 @@ CS419_cir_pinpoint/
 | **MULTI** | 895 | 0.0682 | 0.0334 | 0.0268 | 0.0273 | 0.0298 | 0.0078 | 0.0271 | 0.0438 | 0.0675 | 0.0924 | 0.0853 |
 
 > Kết quả `MMRet-large` của dự án tái lập chính xác tuyệt đối mốc chuẩn `bge_vl_clip_large_retrieval_results_licensed` (`mAP@10 = 0.1104`) trên GitHub của Pinterest, đồng thời mở ra **1,356 truy vấn cơ hội** (`Recall@10 = 0` nhưng `Recall@50 > 0`) cho giai đoạn Reranking (Stage 2).
+
+### Kết quả thực nghiệm Stage 2 (`Qwen/Qwen3-VL-Reranker-2B` — Tổng `2.56B <= 4B`)
+
+| Mô hình | Tổng tham số | `mAP@1` | `mAP@5` | `mAP@10` | `mAP@50` | `Recall@10` | `Recall@50` | `NegR@10` | `mAP@10_noNeg` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Stage 2 Pure (`Qwen3-VL-Reranker-2B`)** | **2.56B** | 0.2050 | **0.1632** | **0.1487** | **0.1580** | **0.2106** | 0.3218 | 0.1133 | **0.1740** |
+| **Stage 2 Calibrated Fusion (`α = 0.50`)** | **2.56B** | **0.2329** | 0.1620 | 0.1463 | 0.1570 | 0.2017 | 0.3218 | 0.1152 | 0.1642 |
+| *GitHub: BGE-VL-MLLM-S1 (vượt 4B)* | *~8.0B* | *0.2326* | *0.1508* | *0.1314* | *0.1461* | *0.1796* | *0.3453* | *0.0865* | *0.1409* |
+
+* Cứu thành công **`905 / 1,356` (`66.7%`)** truy vấn cơ hội từ hạng `11–50` lên `Top-10` (trong đó **`228`** câu lên thẳng `Top-1`).
+* Xem chi tiết lộ trình các hướng thí nghiệm tiếp theo (bao gồm `WeMM-Embedding-2B` All-in Stage 1) tại [`docs/NEXT_DIRECTIONS.md`](docs/NEXT_DIRECTIONS.md).
 
 ---
 

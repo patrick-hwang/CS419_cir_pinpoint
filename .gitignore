@@ -54,11 +54,13 @@ desktop.ini
 *.bin
 *.safetensors
 *.ckpt
+*.tar
 *.tar.gz
 *.zip
 cache/
 shards/
 faiss_cache/
+gallery_meta.json
 
 # ==========================================
 # Downloaded Datasets & Local Image Caches
