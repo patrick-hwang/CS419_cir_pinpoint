@@ -293,12 +293,18 @@ Mọi thí nghiệm sau khi chạy xong **phải xuất ra một thư mục riê
 
 ## 4. Kế Hoạch Chạy Độc Lập Trên Từng Phiên Colab & Hướng Dẫn Kết Nối Cho Antigravity
 
-### 4.0. Tài sản hiện có & Cách chia sẻ (Git vs Drive vs Hugging Face)
-- **Đã có sẵn trong Git repo (push GitHub bình thường):** Toàn bộ code (`stage-1-MMRet-large/`, `stage-2-reranker/`, `web-ui/`, `docs/`) và kết quả eval Stage 1 + Stage 2 (`top50.json` lớn nhất `23.6 MB < 100 MB` giới hạn GitHub).
-- **Không nằm trên Git (đã lưu tại `cache/` local, cần up lên Hugging Face Private Dataset hoặc Google Drive nếu chạy Hướng 2 hoặc 3):**
+### 4.0. Tài sản hiện có & Cách tải nhanh (GitHub + Hugging Face Public Dataset)
+- **Code & Kết quả trên GitHub:** Toàn bộ code (`stage-1-MMRet-large/`, `stage-2-reranker/`, `web-ui/`, `docs/`) và kết quả eval Stage 1 + Stage 2 (`top50.json` lớn nhất `23.6 MB`) đã có sẵn trong repo Git.
+- **File nhị phân nặng trên Hugging Face (Public, không cần token):** Đã lưu sẵn tại [**`hdhphat2421/cs419-pinpoint`**](https://huggingface.co/datasets/hdhphat2421/cs419-pinpoint) với đúng cấu trúc thư mục:
   - `stage-1-MMRet-large/cache/gallery.faiss` (`321.1 MB`) + `gallery_meta.json` (`4.6 MB`) — cần cho **Hướng 3**.
   - `stage-2-reranker/cache/stage2_images_336.tar` (`1,076.9 MB`) — cần cho **Hướng 2 & 3**.
-- **Lưu ý:** Nếu bạn của bạn chạy **Hướng 1 (`WeMM-Embedding-2B`)** hoặc **Hướng 4 (`0 CU`)**, **chỉ cần `git clone` repo là đủ 100%**, không cần xin Drive hay tải FAISS cũ!
+- **Cách dùng trên Colab:**
+  - Nếu chạy **Hướng 1 (`WeMM-Embedding-2B`)** hoặc **Hướng 4 (`0 CU`)**: **Chỉ cần `git clone` repo GitHub là đủ 100%**, không cần tải từ Hugging Face.
+  - Nếu chạy **Hướng 2 hoặc Hướng 3**: Sau khi `git clone`, chạy thêm lệnh sau để tự động đặt 3 file nặng vào đúng thư mục `cache/` trong vòng ~3 giây:
+    ```python
+    from huggingface_hub import snapshot_download
+    snapshot_download("hdhphat2421/cs419-pinpoint", repo_type="dataset", local_dir="/content/CS419_cir_pinpoint")
+    ```
 
 ### 4.1. Bảng điều phối các phiên Colab (Đề xuất, không ép buộc)
 
