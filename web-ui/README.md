@@ -1,17 +1,85 @@
-# PinPoint CIR — Visual Error Analysis & Multi-Model Comparison UI
+# PinPoint CIR Studio: phân tích lỗi và so sánh nhiều mô hình
 
-Ứng dụng Web trực quan (FastAPI + TailwindCSS + Chart.js) hỗ trợ **2 chế độ Sáng / Tối**, giúp phân tích kết quả truy xuất đối chiếu với Ground Truth và **thêm / so sánh nhiều mô hình** ngay trên giao diện.
+Ứng dụng web (FastAPI + Tailwind + Chart.js, hỗ trợ chế độ Sáng/Tối) để xem kết quả truy xuất PinPoint, đối chiếu với ground truth và so sánh nhiều mô hình với các baseline của Pinterest.
 
-## Khởi chạy
+## Chạy nhanh
+
+Yêu cầu: Python 3.10+.
 
 ```powershell
-cd "D:\MAIN QUEST 04 - Information Retrieval\cir_pinpoint\web-ui"
+git clone https://github.com/patrick-hwang/CS419_cir_pinpoint.git
+cd CS419_cir_pinpoint\web-ui
+pip install -r requirements.txt
 python app.py
 ```
 
-Mở trình duyệt tại: **http://127.0.0.1:8000**
+Mở trình duyệt tại **http://127.0.0.1:8000**. Tùy chọn: `--host`, `--port` và `--eval-dir`.
+
+Lần chạy đầu cần internet cho font, Tailwind và Chart.js (tải từ CDN). Ground truth và `metrics.csv` đã có sẵn trong repo, nên dữ liệu không cần tải lại.
+
+## Giao diện
+
+| Tab | Nội dung |
+| --- | --- |
+| **Tổng quan** | Bảng xếp hạng so với baseline (ở đầu trang, ngưỡng ≤ 4B), thẻ KPI, biểu đồ mAP@K / Recall@K, bảng chi tiết theo ALL / Single / Multi, theo danh mục và theo nhóm dữ liệu |
+| **Khám phá** | Lọc, tìm và xem từng truy vấn, đối chiếu ảnh kết quả với ground truth và với mô hình đối chiếu |
+| **Mô hình** | Thêm kết quả mô hình mới (kéo-thả file `.json`) và xem hướng dẫn định dạng |
+
+Chọn mô hình đang xem ở menu phía trên bên phải. Chọn mô hình đối chiếu ở tab Tổng quan.
+
+## Mô hình có sẵn trong repo
+
+Được nạp tự động khi khởi động:
+
+| Mô hình | Nguồn dữ liệu |
+| --- | --- |
+| MMRet-Large Stage 1 | `stage-1-MMRet-large/eval_results/eval_stage1/` |
+| Stage 2: Qwen3-VL-2B Pure Rerank / Fusion | `stage-2-reranker/eval_results/` |
+| WeMM 2B (256, 512, 1024, 2048 chiều) | `web-ui/data/models/exp_wemm_2b_*` |
+| OpenEmbed-0.8B Stage 1 (1024 chiều) | `web-ui/data/models/openembed-0_8b_stage_1_1024-d/` |
+
+## Cấu trúc thư mục `data/`
+
+```text
+web-ui/data/
+  pinpoint_licensed.parquet   # ground truth PinPoint (tự tải từ GitHub nếu thiếu)
+  metrics.csv                 # baseline của Pinterest (tự tải nếu thiếu)
+  models/
+    <tên-mô-hình>/
+      metrics_summary.json    # chỉ số tổng hợp
+      per_query_eval.parquet  # điểm từng truy vấn
+      model_meta.json         # model_id và display_name
+```
+
+Thư mục `data/` nằm trong `.gitignore`, nhưng các file kết quả ở trên đã được thêm bằng `git add -f` để teammate clone về là xem được ngay. Khi thêm mô hình mới và muốn chia sẻ, dùng:
+
+```powershell
+git add -f web-ui/data/models/<tên-mô-hình>
+```
 
 ## Thêm kết quả từ mô hình khác
 
-1. **Cách 1 (Trên Web UI):** Mở tab **`Mô hình & Hướng dẫn`**, nhập tên hiển thị và kéo-thả file `.json` vào khung tải lên. Hệ thống tự động chấm `mAP@{1,5,10,25,50}`, `Recall@{1,5,10,25,50}`, `NegRecall@10` trong ~1.5 giây và lưu cache tại `web-ui/data/models/`.
-2. **Cách 2 (Thư mục local):** Đặt file `<ten_mo_hinh>.json` vào `web-ui/data/models/` và bấm **`Quét lại thư mục`** trên Web UI.
+File dự đoán `.json` có dạng:
+
+```json
+{
+  "00001": { "retrieved_items": ["<signature_1>", "<signature_2>"], "scores": [0.91, 0.87] },
+  "00002": { "retrieved_items": ["..."] }
+}
+```
+
+- `retrieved_items`: tối đa 50 ảnh ứng viên theo thứ tự xếp hạng. `scores` là tùy chọn.
+- `query_id` chấp nhận `"00001"` hoặc `"query_00001"`.
+
+Hai cách đưa vào:
+
+1. **Trên web:** vào tab **Mô hình**, nhập tên hiển thị và kéo-thả file `.json`. Hệ thống tự chấm mAP@{1,5,10,25,50}, Recall@{1,5,10,25,50}, NegRecall@10 trong khoảng vài giây và lưu vào `data/models/`.
+2. **Qua thư mục:** chép file `.json` vào `web-ui/data/models/` rồi bấm **Quét lại thư mục** (hoặc khởi động lại server).
+
+Tab Mô hình cũng có nút tải file JSON mẫu và đoạn code Python tạo file dự đoán.
+
+## Xử lý sự cố
+
+- **Không thấy một mô hình trong danh sách:** kiểm tra thư mục của nó có đủ `per_query_eval.parquet` và `metrics_summary.json`, rồi bấm Quét lại thư mục.
+- **Cổng 8000 bị chiếm:** chạy `python app.py --port 8080`.
+- **Giao diện mất kiểu chữ hoặc biểu đồ:** máy cần truy cập được CDN (Tailwind, Chart.js, Google Fonts).
