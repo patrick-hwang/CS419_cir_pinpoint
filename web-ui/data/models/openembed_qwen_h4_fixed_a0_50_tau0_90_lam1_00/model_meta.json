@@ -1,0 +1,6 @@
+{
+  "model_id": "openembed_qwen_h4_fixed_a0_50_tau0_90_lam1_00",
+  "display_name": "OpenEmbed-0.8B + Qwen3-VL-Reranker-2B H4 (a=0.50, tau=0.90, lambda=1.00; fixed)",
+  "matched_queries": 7635,
+  "created_at": "2026-12-08 16:02:50"
+}
