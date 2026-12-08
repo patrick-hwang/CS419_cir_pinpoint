@@ -37,6 +37,8 @@ Chọn mô hình đang xem ở menu phía trên bên phải. Chọn mô hình đ
 | Stage 2: Qwen3-VL-2B Pure Rerank / Fusion | `stage-2-reranker/eval_results/` |
 | WeMM 2B (256, 512, 1024, 2048 chiều) | `web-ui/data/models/exp_wemm_2b_*` |
 | OpenEmbed-0.8B Stage 1 (1024 chiều) | `web-ui/data/models/openembed-0_8b_stage_1_1024-d/` |
+| OpenEmbed-0.8B + Qwen3-VL-Reranker-2B (Pure, 2,98B tham số) | `web-ui/data/models/openembed-0_8b_qwen3-vl_pure/` |
+| OpenEmbed-0.8B + Qwen3-VL-Reranker-2B Fusion (a=0.50, 2,98B tham số) | `web-ui/data/models/openembed-0_8b_qwen3-vl_fusion_a0_50/` |
 
 ## Cấu trúc thư mục `data/`
 
@@ -51,10 +53,10 @@ web-ui/data/
       model_meta.json         # model_id và display_name
 ```
 
-Thư mục `data/` nằm trong `.gitignore`, nhưng các file kết quả ở trên đã được thêm bằng `git add -f` để teammate clone về là xem được ngay. Khi thêm mô hình mới và muốn chia sẻ, dùng:
+Thư mục `web-ui/data/` được phép đưa vào Git để teammate clone về là nạp được dữ liệu và kết quả mô hình. Khi thêm mô hình mới và muốn chia sẻ, dùng:
 
 ```powershell
-git add -f web-ui/data/models/<tên-mô-hình>
+git add web-ui/data/models/<tên-mô-hình>
 ```
 
 ## Thêm kết quả từ mô hình khác

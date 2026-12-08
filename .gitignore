@@ -70,10 +70,6 @@ pinpoint-dataset/
 pinpoint_images/
 query_images/
 
-# Web UI auto-downloaded metadata & user-uploaded custom models
-# (pinpoint_licensed.parquet and metrics.csv auto-download on first run)
-web-ui/data/
-
 # Optional: uncomment below if you do not want to commit the 13.3 MB raw top-50 JSON
 # (keeping per_query_eval.parquet & metrics_summary.* allows web-ui to work right after git clone)
 # stage-1-MMRet-large/eval_results/**/mmret_large_stage1_top50.json

@@ -67,7 +67,7 @@ CS419_cir_pinpoint/
         └── app.js
 ```
 
-*(Ghi chú: Các file nhị phân nặng như `stage-1-MMRet-large/cache/gallery.faiss` (321.1 MB), `gallery_meta.json` (4.6 MB), `stage-2-reranker/cache/stage2_images_336.tar` (1.05 GB) và `web-ui/data/` được bỏ qua trong `.gitignore` để giữ repo nhẹ khi push lên GitHub. Toàn bộ 3 file trong `cache/` đã được lưu công khai trên Hugging Face Dataset tại [**`hdhphat2421/cs419-pinpoint`**](https://huggingface.co/datasets/hdhphat2421/cs419-pinpoint) — trên Colab chỉ cần chạy 1 lệnh sau để kéo về đúng thư mục `cache/`):*
+*(Ghi chú: Các file nhị phân nặng như `stage-1-MMRet-large/cache/gallery.faiss` (321.1 MB), `gallery_meta.json` (4.6 MB), `stage-2-reranker/cache/stage2_images_336.tar` (1.05 GB) được bỏ qua trong `.gitignore` để giữ repo nhẹ khi push lên GitHub. Toàn bộ 3 file trong `cache/` đã được lưu công khai trên Hugging Face Dataset tại [**`hdhphat2421/cs419-pinpoint`**](https://huggingface.co/datasets/hdhphat2421/cs419-pinpoint) — trên Colab chỉ cần chạy 1 lệnh sau để kéo về đúng thư mục `cache/`):*
 
 ```python
 from huggingface_hub import snapshot_download

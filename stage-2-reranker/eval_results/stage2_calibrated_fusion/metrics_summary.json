@@ -1,5 +1,5 @@
 {
-  "model_id": "Stage 2 \u2014 Qwen3-VL-Reranker-2B + MMRet Fusion (a=0.50)",
+  "model_id": "MMRet-Large + Qwen3-VL-Reranker-2B Fusion (a=0.50)",
   "fusion_alpha": 0.5,
   "total_queries": 7635,
   "eval_ks": [

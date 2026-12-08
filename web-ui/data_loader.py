@@ -151,8 +151,8 @@ def discover_builtin_stage2_dirs() -> list[tuple[str, str, Path]]:
     s2_base = cir_root / "stage-2-reranker" / "eval_results"
     found: list[tuple[str, str, Path]] = []
     specs = [
-        (BUILTIN_STAGE2_FUSED_ID, "Stage 2 — Qwen3-VL-2B + MMRet Fusion (2.56B)", s2_base / "stage2_calibrated_fusion"),
-        (BUILTIN_STAGE2_PURE_ID, "Stage 2 — Qwen3-VL-2B Pure Rerank (2.56B)", s2_base / "stage2_pure_rerank"),
+        (BUILTIN_STAGE2_FUSED_ID, "MMRet-Large + Qwen3-VL-Reranker-2B Fusion (a=0.50)", s2_base / "stage2_calibrated_fusion"),
+        (BUILTIN_STAGE2_PURE_ID, "MMRet-Large + Qwen3-VL-Reranker-2B (Pure)", s2_base / "stage2_pure_rerank"),
     ]
     for mid, default_name, folder in specs:
         if (folder / "per_query_eval.parquet").exists() and (folder / "metrics_summary.json").exists():
@@ -213,7 +213,8 @@ class PinPointStore:
             s2_raw = row.get("query_image_signature2")
             s2 = "" if (s2_raw is None or str(s2_raw) in ("None", "nan", "")) else str(s2_raw)
             pos = _to_str_list(row.get("positive_candidates", []))
-            neg = _to_str_list(row.get("negative_candidates", []))
+            negative_labels = row.get("negative_candidates")
+            neg = _to_str_list(negative_labels)
             cat = str(row["query_category"])
             qtype = str(row.get("query_type") or "")
 
@@ -233,6 +234,8 @@ class PinPointStore:
                 "negatives": neg,
                 "num_positives": len(pos),
                 "num_negatives": len(neg),
+                # The PinPoint evaluator counts all label slots in the NegRecall denominator.
+                "negative_label_count": len(negative_labels) if negative_labels is not None else 0,
             }
             self.gt_meta_list.append(entry)
             self.gt_by_qid[qid] = entry
@@ -358,7 +361,7 @@ class PinPointStore:
             for k in EVAL_KS:
                 p, r, ap = calc_metrics_at_k(ret_sigs, pos_set, len(pos), k)
                 _, _, ap_noneg = calc_metrics_at_k(ret_no_neg, pos_set, len(pos), k)
-                nr = calc_neg_recall_at_k(ret_sigs, neg_set, len(neg), k)
+                nr = calc_neg_recall_at_k(ret_sigs, neg_set, g["negative_label_count"], k)
                 pq[f"precision@{k}"] = p
                 pq[f"recall@{k}"] = r
                 pq[f"ap@{k}"] = ap

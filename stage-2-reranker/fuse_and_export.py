@@ -313,7 +313,7 @@ def main() -> None:
         raw_df=raw_df,
         gt_df=gt_df,
         out_dir=args.output_dir / "stage2_pure_rerank",
-        variant_name=f"Stage 2 — {args.model_label} (Pure)",
+        variant_name=f"MMRet-Large + {args.model_label} (Pure)",
         alpha=1.0,
     )
     print_github_comparison(pure_summary, args.gh_metrics_csv)
@@ -322,7 +322,7 @@ def main() -> None:
         raw_df=raw_df,
         gt_df=gt_df,
         out_dir=args.output_dir / "stage2_calibrated_fusion",
-        variant_name=f"Stage 2 — {args.model_label} + MMRet Fusion (a={args.alpha:.2f})",
+        variant_name=f"MMRet-Large + {args.model_label} Fusion (a={args.alpha:.2f})",
         alpha=args.alpha,
     )
     print_github_comparison(fused_summary, args.gh_metrics_csv)
