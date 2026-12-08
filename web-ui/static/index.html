@@ -32,6 +32,18 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
     .num { font-variant-numeric: tabular-nums; }
+    /* Minimal refresh: calmer surfaces, larger readable text, one accent */
+    html body { font-size: 15px; line-height: 1.6; }
+    html body .text-xs { font-size: 0.875rem; line-height: 1.35rem; }
+    html body .text-\[11px\] { font-size: 0.8125rem; }
+    html body .shadow-sm, html body .shadow-2xl { box-shadow: none; }
+    html body .rounded-2xl { border-radius: 14px; }
+    html body .border-slate-200 { border-color: #e8ecf1; }
+    html.dark body .dark\:border-slate-800 { border-color: #1e293b; }
+    summary::-webkit-details-marker { display: none; }
+    :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+    html body button, html body select, html body summary { min-height: 36px; }
+    html body .overflow-x-auto table tbody tr:hover { background: rgba(100,116,139,.06); }
     ::-webkit-scrollbar { width: 7px; height: 7px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
@@ -55,7 +67,7 @@
         </div>
         <div class="truncate">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">PinPoint CIR Studio</h1>
-          <p id="header-subtitle" class="text-xs text-slate-600 dark:text-slate-400 truncate">Đang tải dữ liệu...</p>
+          <p id="header-subtitle" class="text-xs text-slate-600 dark:text-slate-400 truncate hidden sm:block">Đang tải dữ liệu...</p>
         </div>
       </div>
 
@@ -67,11 +79,11 @@
         </button>
         <button id="tab-btn-explorer" onclick="switchTab('explorer')"
           class="cursor-pointer px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-          Khám phá &amp; Đối chiếu
+          Khám phá
         </button>
         <button id="tab-btn-models" onclick="switchTab('models')"
           class="cursor-pointer px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-          Mô hình &amp; Hướng dẫn
+          Mô hình
         </button>
       </nav>
 
@@ -83,12 +95,6 @@
             class="cursor-pointer bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-medium rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 max-w-[200px]">
           </select>
         </div>
-
-        <button onclick="switchTab('models')" title="Thêm kết quả mô hình khác"
-          class="cursor-pointer hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-          <span>Thêm mô hình</span>
-        </button>
 
         <button id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Chuyển chế độ Sáng / Tối" title="Chuyển chế độ Sáng / Tối"
           class="cursor-pointer p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
@@ -117,7 +123,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-5 py-3.5 shadow-sm">
         <div>
           <h2 class="text-sm font-bold text-slate-900 dark:text-white">Tổng quan hiệu năng truy xuất</h2>
-          <p class="text-xs text-slate-600 dark:text-slate-400">Đánh giá trên 7,635 truy vấn và 109,597 ảnh kho PinPoint</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400">7,635 truy vấn · 109,597 ảnh</p>
         </div>
         <div class="flex items-center gap-2">
           <label for="overview-compare-select" class="text-xs font-medium text-slate-600 dark:text-slate-400">Đối chiếu với:</label>
@@ -126,6 +132,37 @@
           </select>
         </div>
       </div>
+
+      <!-- Leaderboard (featured, top of page) -->
+      <details open class="group bg-white dark:bg-slate-900 border-2 border-blue-500/60 dark:border-indigo-400/60 rounded-2xl overflow-hidden ring-4 ring-blue-500/5">
+        <summary class="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors duration-200">
+          <div>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">Bảng xếp hạng so với baseline</span>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">11 mốc chuẩn Pinterest theo ngân sách tham số (≤ 4B)</p>
+          </div>
+          <svg class="w-5 h-5 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="px-5 pb-5 pt-2 overflow-x-auto border-t border-slate-100 dark:border-slate-800">
+          <table class="w-full text-xs text-left border-collapse num">
+            <thead class="text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+              <tr>
+                <th class="py-2.5 pr-3">Mô hình</th>
+                <th class="py-2.5 px-2">Ngân sách</th>
+                <th class="py-2.5 px-2 text-right">mAP@1</th>
+                <th class="py-2.5 px-2 text-right">mAP@5</th>
+                <th class="py-2.5 px-2 text-right font-bold text-blue-600 dark:text-indigo-400">mAP@10</th>
+                <th class="py-2.5 px-2 text-right">mAP@50</th>
+                <th class="py-2.5 px-2 text-right">R@10</th>
+                <th class="py-2.5 px-2 text-right">R@50</th>
+                <th class="py-2.5 px-2 text-right text-rose-600 dark:text-rose-400">NegR@10 ↓</th>
+                <th class="py-2.5 px-2 text-right">ΔmAP@10 ↓</th>
+                <th class="py-2.5 px-2 text-right">Ling. Sens ↓</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </details>
 
       <!-- 4 Focused Hero KPI Cards -->
       <div id="kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
@@ -137,13 +174,13 @@
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
-            <h3 id="chart-title" class="text-sm font-bold text-slate-900 dark:text-white">Đường cong mAP@K và Recall@K theo độ sâu truy xuất</h3>
-            <p id="chart-subtitle" class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Theo dõi mức tăng độ phủ từ Top-1 đến Top-50</p>
+            <h3 id="chart-title" class="text-base font-bold text-slate-900 dark:text-white">Đường cong mAP@K và Recall@K</h3>
+            <p id="chart-subtitle" class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Từ Top-1 đến Top-50</p>
           </div>
           <div class="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
-            <button id="chart-mode-ks" onclick="setChartMode('ks')" class="cursor-pointer px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200">Theo mốc K (1→50)</button>
-            <button id="chart-mode-baselines" onclick="setChartMode('baselines')" class="cursor-pointer px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200">So sánh Mô hình</button>
-            <button id="chart-mode-categories" onclick="setChartMode('categories')" class="cursor-pointer px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200">Theo Danh mục</button>
+            <button id="chart-mode-ks" onclick="setChartMode('ks')" class="cursor-pointer px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200">Theo K</button>
+            <button id="chart-mode-baselines" onclick="setChartMode('baselines')" class="cursor-pointer px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200">Mô hình</button>
+            <button id="chart-mode-categories" onclick="setChartMode('categories')" class="cursor-pointer px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200">Danh mục</button>
           </div>
         </div>
         <div class="h-80"><canvas id="main-overview-chart"></canvas></div>
@@ -153,8 +190,8 @@
       <details class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
         <summary class="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors duration-200">
           <div>
-            <span class="text-sm font-bold text-slate-900 dark:text-white">Bảng số liệu chi tiết (ALL / Single-Image / Multi-Image)</span>
-            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Đầy đủ mAP@K, Recall@K (K = 1, 5, 10, 25, 50) và NegRecall@10</p>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">Số liệu chi tiết</span>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">ALL · Single · Multi</p>
           </div>
           <svg class="w-5 h-5 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
@@ -185,8 +222,8 @@
       <details class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
         <summary class="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors duration-200">
           <div>
-            <span class="text-sm font-bold text-slate-900 dark:text-white">Chi tiết theo loại câu lệnh (Query Category)</span>
-            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Nhấn vào một dòng bất kỳ để mở và lọc trực tiếp trong tab Khám phá</p>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">Theo loại câu lệnh</span>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Nhấn một dòng để lọc trong tab Khám phá</p>
           </div>
           <svg class="w-5 h-5 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
@@ -207,43 +244,14 @@
             <tbody id="category-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
           </table>
         </div>
-      <!-- Full GitHub Leaderboard & <= 4B Parameter Compliance -->
-      <details open class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-        <summary class="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors duration-200">
-          <div>
-            <span class="text-sm font-bold text-slate-900 dark:text-white">Bảng xếp hạng đối chiếu đầy đủ với GitHub Baselines (metrics.csv) &amp; Ngưỡng ≤ 4B</span>
-            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Đối chiếu trực tiếp các mô hình của nhóm với toàn bộ 11 mốc chuẩn Pinterest theo ngân sách tham số</p>
-          </div>
-          <svg class="w-5 h-5 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-        </summary>
-        <div class="px-5 pb-5 pt-2 overflow-x-auto border-t border-slate-100 dark:border-slate-800">
-          <table class="w-full text-xs text-left border-collapse num">
-            <thead class="text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th class="py-2.5 pr-3">Mô hình</th>
-                <th class="py-2.5 px-2">Ngân sách</th>
-                <th class="py-2.5 px-2 text-right">mAP@1</th>
-                <th class="py-2.5 px-2 text-right">mAP@5</th>
-                <th class="py-2.5 px-2 text-right font-bold text-blue-600 dark:text-indigo-400">mAP@10</th>
-                <th class="py-2.5 px-2 text-right">mAP@50</th>
-                <th class="py-2.5 px-2 text-right">R@10</th>
-                <th class="py-2.5 px-2 text-right">R@50</th>
-                <th class="py-2.5 px-2 text-right text-rose-600 dark:text-rose-400">NegR@10 ↓</th>
-                <th class="py-2.5 px-2 text-right">ΔmAP@10 ↓</th>
-                <th class="py-2.5 px-2 text-right">Ling. Sens ↓</th>
-              </tr>
-            </thead>
-            <tbody id="leaderboard-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
-          </table>
-        </div>
       </details>
 
       <!-- Subgroup Depth of Analysis (23 Domains, Question vs Imperative, Length, Skin Tone) -->
       <details class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
         <summary class="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors duration-200">
           <div>
-            <span class="text-sm font-bold text-slate-900 dark:text-white">Phân tích sâu theo nhóm dữ liệu (23 Ngành hàng · Dạng câu lệnh · Sắc độ da)</span>
-            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Phục vụ mục Depth of Analysis trong báo cáo CS419 — theo dõi điểm mạnh &amp; điểm yếu theo từng phân khúc</p>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">Phân tích theo nhóm</span>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Ngành hàng · Dạng câu lệnh · Độ dài · Sắc độ da</p>
           </div>
           <svg class="w-5 h-5 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
@@ -284,7 +292,7 @@
           <div class="relative flex-1 min-w-[220px]">
             <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <label for="filter-search" class="sr-only">Tìm kiếm truy vấn</label>
-            <input id="filter-search" type="text" placeholder="Tìm mã query (vd: 00042) hoặc nội dung câu lệnh..."
+            <input id="filter-search" type="text" placeholder="Tìm theo mã hoặc nội dung câu lệnh"
               onkeydown="if(event.key==='Enter') resetAndLoadQueries()"
               class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs rounded-xl pl-9 pr-3 py-2 text-slate-900 dark:text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
@@ -348,7 +356,7 @@
         <!-- Right Visual Comparison Inspector -->
         <div id="inspector-panel" class="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm min-h-[560px]">
           <div class="text-center text-slate-500 dark:text-slate-400 py-24 text-sm">
-            Chọn một câu truy vấn bên trái để bắt đầu đối chiếu hình ảnh.
+            Chọn một truy vấn bên trái để xem kết quả.
           </div>
         </div>
 
@@ -365,9 +373,9 @@
           <!-- Upload Card -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
             <div>
-              <h2 class="text-base font-bold text-slate-900 dark:text-white">Thêm kết quả từ mô hình khác</h2>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Thêm mô hình</h2>
               <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                Tải lên file dự đoán <code class="font-mono text-blue-600 dark:text-indigo-400">.json</code> — hệ thống sẽ tự động chấm toàn bộ chỉ số mAP@K, Recall@K và lưu sẵn cho các phiên sau.
+                Tải lên file <code class="font-mono text-blue-600 dark:text-indigo-400">.json</code> — hệ thống tự chấm điểm và lưu lại.
               </p>
             </div>
 
@@ -396,7 +404,7 @@
 
             <button id="btn-submit-upload" onclick="submitModelUpload()"
               class="cursor-pointer w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold transition-colors duration-200">
-              Chấm điểm &amp; Tích hợp vào hệ thống
+              Chấm điểm và thêm
             </button>
           </div>
 
@@ -414,8 +422,9 @@
           </div>
         </div>
 
-        <!-- Right: Developer & User Integration Guide -->
-        <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+        <!-- Right: Guide (collapsed by default) -->
+        <details class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+          <summary class="cursor-pointer list-none text-base font-bold text-slate-900 dark:text-white">Hướng dẫn định dạng file <span class="text-xs font-normal text-slate-500">(nhấn để mở)</span></summary>
           <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div>
               <span class="inline-block text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-indigo-400">Tài liệu tích hợp</span>
@@ -496,7 +505,7 @@ with open("my_new_model_top50.json", "w", encoding="utf-8") as f:
               </ul>
             </div>
           </div>
-        </div>
+        </details>
 
       </div>
     </section>
