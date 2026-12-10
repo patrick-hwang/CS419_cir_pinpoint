@@ -1,0 +1,6 @@
+{
+  "model_id": "mmret_proxy_only_no_rrf_no_rerank",
+  "display_name": "MMRet-Large Proxy-only (no RRF, no rerank)",
+  "matched_queries": 7635,
+  "created_at": "2026-12-08 16:35:18"
+}

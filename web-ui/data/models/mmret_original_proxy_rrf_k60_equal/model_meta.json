@@ -1,0 +1,6 @@
+{
+  "model_id": "mmret_original_proxy_rrf_k60_equal",
+  "display_name": "MMRet-Large Original + Proxy-only RRF (k=60, equal weights; no rerank)",
+  "matched_queries": 7635,
+  "created_at": "2026-12-08 16:51:05"
+}
