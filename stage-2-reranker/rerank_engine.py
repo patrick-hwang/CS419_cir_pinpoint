@@ -71,9 +71,12 @@ class MultimodalRerankerEngine:
         min_pixels: int = MIN_PIXELS,
         max_pixels: int = MAX_PIXELS,
         gpu_memory_utilization: float = 0.88,
+        instruct_override: str | None = None,
     ) -> None:
         self.model_id = model_id
         self.model_mode = model_mode
+        # Optional task-instruction override (e.g. `prompt_builder.VIOLATION_INSTRUCT` for H2).
+        self.instruct_override = instruct_override
         self.batch_size = batch_size
         self.min_pixels = min_pixels
         self.max_pixels = max_pixels
@@ -135,12 +138,17 @@ class MultimodalRerankerEngine:
         self.no_id = tok.convert_tokens_to_ids("no")
 
         self.param_report = self._audit_params_from_hf_config()
+        # T4 (sm_75) has no native bf16; vLLM's check is compute-capability
+        # based, while torch.cuda.is_bf16_supported() can report True through
+        # emulation on some Colab images.  Use the capability directly.
+        cc_major = torch.cuda.get_device_capability()[0] if torch.cuda.is_available() else 0
+        vllm_dtype = "bfloat16" if cc_major >= 8 else "float16"
 
         if self.model_mode == "reranker":
             self.llm = LLM(
                 model=self.model_id,
                 runner="pooling",
-                dtype="bfloat16",
+                dtype=vllm_dtype,
                 trust_remote_code=True,
                 max_model_len=2048,
                 max_num_seqs=128,
@@ -158,7 +166,7 @@ class MultimodalRerankerEngine:
         else:
             self.llm = LLM(
                 model=self.model_id,
-                dtype="bfloat16",
+                dtype=vllm_dtype,
                 trust_remote_code=True,
                 max_model_len=4096,
                 enable_prefix_caching=True,
@@ -198,7 +206,8 @@ class MultimodalRerankerEngine:
         if self.no_id is None or self.no_id < 0:
             self.no_id = tok.encode("no", add_special_tokens=False)[0]
 
-        dtype = torch.bfloat16 if (torch.cuda.is_available() and torch.cuda.is_bf16_supported()) else torch.float16
+        cc_major = torch.cuda.get_device_capability()[0] if torch.cuda.is_available() else 0
+        dtype = torch.bfloat16 if (cc_major >= 8 and torch.cuda.is_bf16_supported()) else torch.float16
         attn_impl = "sdpa"
         try:
             import flash_attn  # noqa: F401
@@ -222,6 +231,22 @@ class MultimodalRerankerEngine:
             f"Exact Stage-2 params: {exact_params:,} | "
             f"Combined: {self.param_report['combined_billions']:.4f}B <= 4.0B"
         )
+
+    def _logit_diff_from_logprobs(self, lp_dict: Any) -> float:
+        """Return `log P(yes) - log P(no)` from a vLLM first-token logprob dict."""
+        l_yes = -15.0
+        l_no = -15.0
+        if lp_dict and self.yes_id in lp_dict:
+            l_yes = float(lp_dict[self.yes_id].logprob)
+        if lp_dict and self.no_id in lp_dict:
+            l_no = float(lp_dict[self.no_id].logprob)
+        for _, lp_obj in (lp_dict or {}).items():
+            t_txt = (getattr(lp_obj, "decoded_token", None) or "").strip().lower()
+            if t_txt == "yes" and float(lp_obj.logprob) > l_yes:
+                l_yes = float(lp_obj.logprob)
+            elif t_txt == "no" and float(lp_obj.logprob) > l_no:
+                l_no = float(lp_obj.logprob)
+        return l_yes - l_no
 
     def score_candidates(
         self,
@@ -255,6 +280,7 @@ class MultimodalRerankerEngine:
                     instruction=instruction,
                     candidate_image=candidate_images[idx],
                     model_mode=self.model_mode,
+                    instruct_override=self.instruct_override,
                 )
                 vllm_inputs.append({"prompt": prompt_text, "multi_modal_data": {"image": imgs}})
 
@@ -276,26 +302,14 @@ class MultimodalRerankerEngine:
                     instruction=instruction,
                     candidate_image=candidate_images[idx],
                     model_mode=self.model_mode,
+                    instruct_override=self.instruct_override,
                 )
                 vllm_inputs.append({"prompt": prompt_text, "multi_modal_data": {"image": imgs}})
 
             outputs = self.llm.generate(vllm_inputs, sampling_params=self._vllm_sampling, use_tqdm=False)
             for idx, out in zip(valid_indices, outputs):
                 lp_dict = out.outputs[0].logprobs[0] if out.outputs and out.outputs[0].logprobs else {}
-                l_yes = -15.0
-                l_no = -15.0
-                if self.yes_id in lp_dict:
-                    l_yes = float(lp_dict[self.yes_id].logprob)
-                if self.no_id in lp_dict:
-                    l_no = float(lp_dict[self.no_id].logprob)
-                # Also check capitalized Yes/No tokens if lowercase absent
-                for tid, lp_obj in lp_dict.items():
-                    t_txt = (lp_obj.decoded_token or "").strip().lower()
-                    if t_txt == "yes" and float(lp_obj.logprob) > l_yes:
-                        l_yes = float(lp_obj.logprob)
-                    elif t_txt == "no" and float(lp_obj.logprob) > l_no:
-                        l_no = float(lp_obj.logprob)
-                diff = l_yes - l_no
+                diff = self._logit_diff_from_logprobs(lp_dict)
                 logits_out[idx] = diff
                 probs_out[idx] = _sigmoid(diff)
             return logits_out, probs_out
@@ -314,6 +328,7 @@ class MultimodalRerankerEngine:
                         instruction=instruction,
                         candidate_image=candidate_images[idx],
                         model_mode=self.model_mode,
+                        instruct_override=self.instruct_override,
                     )
                     texts.append(prompt_text)
                     batch_images.append(imgs)
@@ -346,7 +361,7 @@ class MultimodalRerankerEngine:
 
         Each bundle is `(query_images, instruction, candidate_images)`.
         """
-        if self.active_backend != "vllm_pooling":
+        if self.active_backend not in ("vllm_pooling", "vllm_generate"):
             return [self.score_candidates(q, inst, c) for q, inst, c in bundles]
 
         all_logits: list[list[float]] = [[-20.0] * len(c) for _, _, c in bundles]
@@ -366,6 +381,7 @@ class MultimodalRerankerEngine:
                     instruction=inst,
                     candidate_image=c_img,
                     model_mode=self.model_mode,
+                    instruct_override=self.instruct_override,
                 )
                 vllm_inputs.append({"prompt": prompt_text, "multi_modal_data": {"image": imgs}})
                 mapping.append((q_idx, c_idx))
@@ -373,12 +389,21 @@ class MultimodalRerankerEngine:
         if not vllm_inputs:
             return list(zip(all_logits, all_probs))
 
-        outputs = self.llm.classify(vllm_inputs, use_tqdm=False)
-        for (q_idx, c_idx), out in zip(mapping, outputs):
-            probs_vec = out.outputs.probs
-            p_yes = float(probs_vec[-1]) if len(probs_vec) >= 2 else float(probs_vec[0])
-            all_probs[q_idx][c_idx] = p_yes
-            all_logits[q_idx][c_idx] = _logit_from_prob(p_yes)
+        if self.active_backend == "vllm_pooling":
+            outputs = self.llm.classify(vllm_inputs, use_tqdm=False)
+            for (q_idx, c_idx), out in zip(mapping, outputs):
+                probs_vec = out.outputs.probs
+                p_yes = float(probs_vec[-1]) if len(probs_vec) >= 2 else float(probs_vec[0])
+                all_probs[q_idx][c_idx] = p_yes
+                all_logits[q_idx][c_idx] = _logit_from_prob(p_yes)
+        else:
+            # vllm_generate (instruct mode): ONE batched 1-token generation for the whole super-batch
+            outputs = self.llm.generate(vllm_inputs, sampling_params=self._vllm_sampling, use_tqdm=False)
+            for (q_idx, c_idx), out in zip(mapping, outputs):
+                lp_dict = out.outputs[0].logprobs[0] if out.outputs and out.outputs[0].logprobs else {}
+                diff = self._logit_diff_from_logprobs(lp_dict)
+                all_logits[q_idx][c_idx] = diff
+                all_probs[q_idx][c_idx] = _sigmoid(diff)
 
         return list(zip(all_logits, all_probs))
 

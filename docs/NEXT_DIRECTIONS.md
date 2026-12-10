@@ -133,7 +133,7 @@ package "2. GPU A100-40GB / L4 (vLLM Prefix-Cache)" #EEF2FF {
   [Tinh P_violate = sigmoid(yes - no)\nS_new = S_stage2 - beta * P_violate] as SCORE
 }
 
-package "3. Ket qua (0 CU)" #ECFDF5 {
+package "3. Ket qua" #ECFDF5 {
   [Sap xep lai Top-50\n-> top50.json + metrics_summary.json] as OUT
 }
 
@@ -147,23 +147,23 @@ SCORE --> OUT
 ```
 
 #### 3. Cách thực hiện từng bước
-1. **Nạp dữ liệu sẵn có:** Đọc `stage-2-reranker/eval_results/raw_stage2_top50.parquet` (đã có trong repo Git) và giải nén `stage2_images_336.tar` (`1.05 GB`, lấy từ Drive/Hugging Face) vào `/content/stage2_imgs/`. Lấy **15 ứng viên đầu tiên** của mỗi query (hoặc lọc riêng `3,726` câu `Swap + Negation` để tiết kiệm 50% CUs).
+1. **Nạp dữ liệu sẵn có:** Đọc `stage-2-reranker/eval_results/raw_stage2_top50.parquet` và giải nén `stage2_images_336.tar` vào `/content/stage2_imgs/`. Chạy inference trên toàn bộ query; không lọc theo nhãn `Swap`/`Negation`. Có thể dùng `--scope routed` với router chỉ dựa vào ảnh tham chiếu và câu lệnh.
 2. **Sắp xếp tối ưu KV-Cache:** Sắp xếp query theo `(query_image_signature, query_image_signature2, query_id)` giống `stage-2-reranker/run_stage2_pinpoint.py`.
 3. **Chấm điểm vi phạm ràng buộc:** Gửi `[Ảnh gốc, Câu lệnh, Ảnh ứng viên]` kèm prompt hỏi ngược: *"Does the candidate image VIOLATE any requested modification, attribute swap, or explicit exclusion? Answer yes or no."*, lấy `P_violate = sigmoid(logit_yes - logit_no)`.
 4. **Trộn điểm & Xuất file:** Cập nhật `S_new = S_stage2 - beta * P_violate` cho Top-15 (chọn `beta` trên CIRR Val có chèn hard negatives), giữ nguyên hạng `16–50`, xuất `top50.json` và `metrics_summary.json`.
 
 #### 4. Tham số, Thời gian & CUs (Google AI Ultra)
-| Cấu hình GPU | Tổng tham số | Thời gian (Full 7,635×15 / Chỉ Swap+Neg) | Burn rate | Tổng CUs |
+| Cấu hình GPU | Tổng tham số | Thời gian (7,635×15) | Burn rate | Tổng CUs |
 |---|---|---:|---:|---:|
-| **A100-40GB** *(Khuyên dùng)* | `2.56B ≤ 4B` | ~12 phút (Full) / ~6 phút (Lọc) | ~5.5–6.5 CU/hr | **`~0.60 – 1.30 CUs`** |
-| **L4 (24GB VRAM)** | `2.56B ≤ 4B` | ~30 phút (Full) / ~15 phút (Lọc) | ~2.33 CU/hr | **`~0.58 – 1.15 CUs`** |
+| **A100-40GB** *(khả năng truy cập tùy tài khoản)* | `2.56B ≤ 4B` | ~12 phút | ~5.5–6.5 CU/hr | **`~1.1 – 1.3 CUs`** |
+| **L4 (24GB VRAM)** | `2.56B ≤ 4B` | ~30–35 phút | ~2.33 CU/hr | **`~1.0 – 1.2 CUs`** |
 
 ---
 
-### Hướng 3: Stage 1.5 — VLM Target Proxy Phá Trần `Recall@50` Cho Multi-Image & Negation
+### Hướng 3: Stage 1.5 — VLM Target Proxy Mở Rộng Ứng Viên
 
 #### 1. Ý tưởng cốt lõi
-Nhóm `Multi-Image` (`895` câu) hiện chỉ có `Recall@50 = 9.24%` ở Stage 1 vì `MMRet-large` cộng trung bình 2 vector ảnh. Thay vì re-index `109,597` ảnh, ta dùng `Qwen/Qwen3-VL-2B-Instruct` (`2.13B`) đọc cặp ảnh + câu lệnh và **viết thành 1 câu mô tả chi tiết ảnh đích** (*Target Proxy*), rồi dùng chính Text Encoder của `MMRet-large` tra `gallery.faiss` có sẵn để kéo thêm đáp án đúng vào Top-50 trước khi Rerank.
+H3 dùng `Qwen/Qwen3-VL-2B-Instruct` (`2.13B`) đọc ảnh tham chiếu + câu lệnh và tạo mô tả ảnh đích (*Target Proxy*). Text Encoder của `MMRet-large` tra `gallery.faiss` có sẵn để bổ sung ứng viên trước khi rerank. N cố định ở **50**; không chọn N, alpha hay prior bằng nhãn PinPoint. Các tham số cần tune được chọn trên CIRR Val, còn PinPoint chỉ dùng để chạy inference zero-shot và tính metrics hậu kiểm.
 
 #### 2. Sơ đồ Pipeline (PlantUML)
 ```plantuml
@@ -176,8 +176,8 @@ skinparam packageStyle rectangle
 skinparam nodesep 25
 skinparam ranksep 28
 
-package "1. Tap con kho (1,223 queries)" #F8FAFC {
-  [895 cau Multi-Image +\n328 cau Negation] as SUB
+package "1. PinPoint inference (7,635 queries)" #F8FAFC {
+  [Input queries\nkhong dung nhan] as SUB
   database "gallery.faiss (322 MB)\n& stage2_images_336.tar" as RES
 }
 
@@ -185,12 +185,12 @@ package "2. GPU L4 (24GB VRAM)" #EEF2FF {
   [Qwen3-VL-2B-Instruct (2.13B)\nSinh mo ta anh dich (~35 tokens)] as PROXY
   [MMRet-large Text Encoder (0.43B)\nEncode Target Proxy -> 768-d] as TENC
   [FAISS Search\nTop-50 Proxy] as FSEARCH
-  [RRF Merge Top-50 Goc + Proxy\n-> Top-50 moi giau Recall@50] as RRF
+  [RRF Merge; injection depth N=50\n-> Top-50] as RRF
   [Qwen3-VL-2B-Instruct\nRerank Yes/No tren Top-50 moi] as RERANK
 }
 
-package "3. Ket qua (0 CU)" #ECFDF5 {
-  [Ghep voi 6,412 cau Single\n-> top50.json] as OUT
+package "3. Ket qua" #ECFDF5 {
+  [Xuat top50.json\nPinPoint metrics hau kiem] as OUT
 }
 
 SUB --> PROXY
@@ -205,15 +205,15 @@ RERANK --> OUT
 ```
 
 #### 3. Cách thực hiện từng bước
-1. **Chuẩn bị tài nguyên:** Nạp `gallery.faiss` (`322 MB`) + `gallery_meta.json` và `stage2_images_336.tar` vào `/content/`. Lọc `1,223` queries (`Multi-Image` + `Negation`) từ `pinpoint_licensed.parquet`.
-2. **Sinh Target Proxy:** Dùng `Qwen/Qwen3-VL-2B-Instruct` (`vllm_generate`, `max_tokens=45`, `temperature=0.0`) sinh mô tả ngắn gọn của ảnh đích lý tưởng dựa trên `<img1>`, `<img2>` và câu lệnh.
-3. **Tra FAISS & Trộn RRF:** Encode 1,223 câu mô tả bằng `MMRet-large` Text Encoder (`0.43B`), tra `gallery.faiss` lấy Top-50 Proxy, trộn với Top-50 Stage 1 gốc bằng Reciprocal Rank Fusion ($1/(60+r_1) + 1/(60+r_{\text{proxy}})$).
-4. **Rerank lại & Ghép kết quả:** Dùng **chính `Qwen3-VL-2B-Instruct`** (`2.13B`) chấm lại Yes/No logit cho Top-50 mới (để giữ tổng tham số là `0.43B + 2.13B = 2.56B ≤ 4B`), ghép với phần còn lại và xuất `top50.json`.
+1. **Chuẩn bị tài nguyên:** Nạp `gallery.faiss` (`322 MB`) + `gallery_meta.json` và `stage2_images_336.tar` vào `/content/`.
+2. **Sinh Target Proxy:** Chạy trên toàn bộ input PinPoint (hoặc `--scope routed`, router chỉ dùng tín hiệu có trong input); không lọc theo `query_category`. Dùng `Qwen/Qwen3-VL-2B-Instruct` (`max_tokens=45`, `temperature=0.0`) tạo mô tả ảnh đích.
+3. **Tra FAISS & Trộn RRF:** Encode proxy bằng `MMRet-large` Text Encoder (`0.43B`), tra `gallery.faiss` lấy Top-50 Proxy, trộn với Top-50 nền bằng Reciprocal Rank Fusion. Injection depth **N=50 cố định theo quyết định người dùng**.
+4. **Rerank & Xuất:** Dùng `Qwen3-VL-2B-Instruct` (`2.13B`) chấm Top-50 mới (tổng tham số `0.43B + 2.13B = 2.56B ≤ 4B`) rồi xuất prediction đầy đủ. PinPoint metrics chỉ để hậu kiểm, không chọn tham số.
 
 #### 4. Tham số, Thời gian & CUs (Google AI Ultra)
 | Cấu hình GPU | Tổng tham số | Thời gian ước tính | Burn rate | Tổng CUs |
 |---|---|---:|---:|---:|
-| **L4 (24GB VRAM)** | `2.56B ≤ 4B` | **~6 – 10 phút** | ~2.33 CU/hr | **`~0.25 – 0.40 CUs`** |
+| **L4 (24GB VRAM)** | `2.56B ≤ 4B` | **~103 – 124 phút** | ~2.33 CU/hr | **`~4.0 – 4.8 CUs`** |
 
 ---
 
@@ -258,6 +258,12 @@ FUSE --> OUT
 | Phần cứng | Tổng tham số | Thời gian | Tổng CUs |
 |---|---|---:|---:|
 | **CPU Local** | `2.56B ≤ 4B` | ~5 – 10 giây | **`0.00 CUs`** |
+
+#### 5. Trạng thái theo protocol CIRR-only
+
+Các tham số H4 và số liệu từng được chọn bằng sweep trên PinPoint đã bị loại khỏi kết quả dùng cho bài nộp. Hiện chưa có bộ tham số H4 hợp lệ vì chưa hoàn tất việc chọn **α, τ, λ trên CIRR Val**. Không dùng các kết quả cũ làm baseline hay gọi chúng là kết quả zero-shot hợp lệ.
+
+Để hoàn tất H4, chạy grid search trên CIRR Val như mô tả ở bước 3, ghi lại tham số được chọn và nguồn dữ liệu, rồi mới áp cấu hình đó lên PinPoint zero-shot để xuất prediction và metrics.
 
 ---
 
@@ -311,8 +317,8 @@ Mọi thí nghiệm sau khi chạy xong **phải xuất ra một thư mục riê
 | Phiên | Thí nghiệm | Loại Runtime | Thời gian | CUs ước tính | Vị trí lưu trên Drive |
 |---|---|---|---:|---:|---|
 | **Session A** | **Hướng 1:** `WeMM-Embedding-2B` All-in Stage 1 | **A100-40GB** (hoặc L4) | ~35 phút | `~2.6 – 4.1 CUs` | `/content/drive/MyDrive/cir_pinpoint/exp_wemm_2b/` |
-| **Session B** | **Hướng 2:** Hard-Neg Verification Top-15 | **A100-40GB** / **L4** | ~10 – 25 phút | `~0.6 – 1.2 CUs` | `/content/drive/MyDrive/cir_pinpoint/exp_h2_hardneg/` |
-| **Session C** | **Hướng 3:** Stage 1.5 Target Proxy (Multi+Neg) | **L4** | ~8 phút | `~0.25 – 0.40 CUs` | `/content/drive/MyDrive/cir_pinpoint/exp_h3_proxy/` |
+| **Session B** | **Hướng 2:** Hard-Neg Verification Top-15 | **A100-40GB** / **L4** | ~30–35 phút (L4, all) | `~1.0 – 1.2 CUs` | `/content/drive/MyDrive/cir_pinpoint/exp_h2_hardneg/` |
+| **Session C** | **Hướng 3:** Stage 1.5 Target Proxy (N=50, all queries) | **L4** | ~103–124 phút | `~4.0 – 4.8 CUs` | `/content/drive/MyDrive/cir_pinpoint/exp_h3_proxy/` |
 | **Local** | **Hướng 4:** Score Calibration + Ref Penalty | CPU máy cá nhân | ~10 giây | `0.00 CU` | `stage-2-reranker/eval_results/` |
 
 > **Nguyên tắc tiết kiệm CUs:** Mỗi thí nghiệm chạy trên **1 phiên mới sạch**; không bật `High-RAM` khi dùng L4/A100-40GB; luôn gọi `os.sync()` và tắt phiên ngay (`colab stop` hoặc `runtime.unassign()`) khi lưu xong lên Drive.

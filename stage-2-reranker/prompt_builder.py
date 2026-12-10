@@ -35,6 +35,20 @@ CIR_INSTRUCT_SYSTEM_PROMPT: str = (
     'Answer strictly with "yes" or "no" only.'
 )
 
+# Inverse (constraint-violation) phrasing used by the H2 hard-negative pass.
+# Answering "yes" here means the candidate breaks the instruction, i.e. p_yes == P_violate.
+VIOLATION_INSTRUCT: str = (
+    "Given one or two reference image(s) and a natural-language modification instruction, "
+    "determine whether the candidate image VIOLATES the requested modification, performs the "
+    "wrong attribute swap, or contains an explicitly excluded element. "
+    'Answer "yes" if the candidate violates the instruction, otherwise answer "no".'
+)
+
+VIOLATION_QUESTION: str = (
+    "Does the candidate image VIOLATE any requested modification, attribute swap, or explicit "
+    "exclusion in the instruction?"
+)
+
 
 def _image_block(image_ref: Any) -> dict[str, Any]:
     """Build a HuggingFace / vLLM compatible multimodal image content block."""
@@ -46,6 +60,7 @@ def build_reranker_messages(
     instruction: str,
     candidate_image: Any,
     model_mode: str = "reranker",
+    instruct_override: str | None = None,
 ) -> list[dict[str, Any]]:
     """Build chat messages for a single (query, candidate) pair.
 
@@ -62,16 +77,22 @@ def build_reranker_messages(
     model_mode:
         - ``"reranker"``: Official Qwen3-VL-Reranker format (`<Instruct>`, `<Query>`, `<Document>`).
         - ``"instruct"``: PinPoint paper Eq.(3)-(4) style yes/no prompt for Qwen3-VL-2B-Instruct.
+    instruct_override:
+        Optional replacement for the task instruction / yes-no question. Passing
+        :data:`VIOLATION_INSTRUCT` turns the same scorer into a constraint-violation probe
+        (``P(yes) == P_violate``) without changing the default Stage 2 behaviour.
     """
     if not query_images:
         raise ValueError("At least one query reference image is required.")
 
     is_multi = len(query_images) >= 2
     inst_clean = str(instruction).strip()
+    task_instruct = str(instruct_override).strip() if instruct_override else CIR_RERANKER_TASK_INSTRUCT
+    judge_question = str(instruct_override).strip() if instruct_override else None
 
     if model_mode == "reranker":
         user_content: list[dict[str, Any]] = [
-            {"type": "text", "text": f"<Instruct>: {CIR_RERANKER_TASK_INSTRUCT}\n<Query>: "}
+            {"type": "text", "text": f"<Instruct>: {task_instruct}\n<Query>: "}
         ]
         if is_multi:
             user_content.append({"type": "text", "text": "Reference <img1>:"})
@@ -92,6 +113,10 @@ def build_reranker_messages(
         ]
 
     # "instruct" mode: PinPoint CVPR 2026 Section 4.2.3 adapted with explicit <img1>/<img2>
+    question = judge_question or (
+        "is the following candidate image relevant and faithful to all constraints "
+        "(including any exclusions)?"
+    )
     user_content = []
     if is_multi:
         user_content.append({"type": "text", "text": "Reference image <img1>:"})
@@ -103,8 +128,7 @@ def build_reranker_messages(
                 "type": "text",
                 "text": (
                     f"\nGiven reference images <img1> and <img2> and the instruction: \"{inst_clean}\", "
-                    "is the following candidate image relevant and faithful to all constraints "
-                    "(including any exclusions)? Candidate image:"
+                    f"{question} Candidate image:"
                 ),
             }
         )
@@ -116,8 +140,7 @@ def build_reranker_messages(
                 "type": "text",
                 "text": (
                     f"\nGiven the query image and the instruction: \"{inst_clean}\", "
-                    "is the following candidate image relevant and faithful to all constraints "
-                    "(including any exclusions)? Candidate image:"
+                    f"{question} Candidate image:"
                 ),
             }
         )
@@ -136,6 +159,7 @@ def build_vllm_prompt_and_images(
     instruction: str,
     candidate_image: Any,
     model_mode: str = "reranker",
+    instruct_override: str | None = None,
 ) -> tuple[str, list[Any]]:
     """Render the exact text prompt (with empty think tag for Qwen3) and ordered image list."""
     messages = build_reranker_messages(
@@ -143,6 +167,7 @@ def build_vllm_prompt_and_images(
         instruction=instruction,
         candidate_image=candidate_image,
         model_mode=model_mode,
+        instruct_override=instruct_override,
     )
     prompt_text = processor.apply_chat_template(
         messages,

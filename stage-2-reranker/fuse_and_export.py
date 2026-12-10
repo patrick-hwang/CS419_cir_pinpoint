@@ -48,17 +48,25 @@ def fuse_scores(
     s1_scores: list[float],
     s2_logits: list[float],
     alpha: float,
+    ref_sims: list[float] | None = None,
+    tau: float = 0.86,
+    lam: float = 0.0,
 ) -> list[float]:
-    """Compute per-query z-normalized linear fusion: (1 - alpha) * z(s1) + alpha * z(s2)."""
+    """Compute per-query z-normalized linear fusion with optional Reference-Copy Penalty."""
     a1 = np.asarray(s1_scores, dtype=np.float64)
     a2 = np.asarray(s2_logits, dtype=np.float64)
     if len(a1) != len(a2) or len(a1) == 0:
         return a2.tolist()
     if alpha >= 0.9999:
-        return a2.tolist()
-    if alpha <= 0.0001:
-        return a1.tolist()
-    fused = (1.0 - alpha) * _zscore(a1) + alpha * _zscore(a2)
+        fused = a2.copy()
+    elif alpha <= 0.0001:
+        fused = a1.copy()
+    else:
+        fused = (1.0 - alpha) * _zscore(a1) + alpha * _zscore(a2)
+    if lam > 0.0 and ref_sims is not None and len(ref_sims) == len(fused):
+        r = np.asarray(ref_sims, dtype=np.float64)
+        penalty = np.where(r > tau, r - tau, 0.0)
+        fused = fused - lam * penalty
     return fused.tolist()
 
 
