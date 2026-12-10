@@ -18,6 +18,16 @@ STATIC_DIR = WEB_ROOT / "static"
 app = FastAPI(title="PinPoint CIR Visual Analyzer", version="2.0.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+
+@app.middleware("http")
+async def no_cache_frontend(request: Request, call_next):
+    """Always revalidate HTML/JS/CSS so a restarted server never serves a stale app.js."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
+
 _store: PinPointStore | None = None
 
 

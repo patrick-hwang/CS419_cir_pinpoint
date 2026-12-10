@@ -621,6 +621,7 @@ class PinPointStore:
             "categories": self.categories,
             "github_baselines": enriched_gh,
             "subgroups": self._compute_subgroups(primary),
+            "compare_subgroups": self._compute_subgroups(compare) if compare else None,
         }
 
     def list_queries(
